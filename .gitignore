@@ -1,0 +1,16 @@
+.local/
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/outputs/
+legacy/work/*
+!legacy/work/widget-kit/
+legacy/work/widget-kit/*
+!legacy/work/widget-kit/Pack.cs
+.vs/
+*.user
+*.log
+*.msix
+*.pfx
+*.zip

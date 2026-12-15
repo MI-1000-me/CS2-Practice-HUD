@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>PracticeHud.ServerPlugin</AssemblyName>
+    <CS2ApiDir Condition="'$(CS2ApiDir)' == ''">D:\steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\addons\counterstrikesharp\api</CS2ApiDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.Extensions.Logging.Abstractions" HintPath="$(CS2ApiDir)\Microsoft.Extensions.Logging.Abstractions.dll" Private="false" />
+    <Reference Include="CounterStrikeSharp.API">
+      <HintPath>$(CS2ApiDir)\CounterStrikeSharp.API.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <ProjectReference Include="..\Shared\PracticeHud.Shared.csproj" />
+  </ItemGroup>
+</Project>

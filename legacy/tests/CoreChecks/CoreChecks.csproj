@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\DesktopHost\JumpBindings.cs" Link="JumpBindings.cs" />
+    <Compile Include="..\..\src\ServerPlugin\PracticeAddress.cs" Link="PracticeAddress.cs" />
+    <ProjectReference Include="..\..\src\Shared\PracticeHud.Shared.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,7 @@
+{
+  "folders": [{ "name": "CS2 Practice HUD", "path": "." }],
+  "settings": {
+    "files.exclude": { "**/bin": true, "**/obj": true, ".local": true },
+    "search.exclude": { "legacy/**": true, "design/**": true, ".local/**": true }
+  }
+}

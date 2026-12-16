@@ -13,7 +13,7 @@ dotnet run --project tests/DesktopSmoke -c Release
 
 第一条启动面板。Ctrl+K 快速切换，Alt+1 至 Alt+8 直达页面。关闭窗口会隐藏面板，右键托盘图标可彻底退出。第二条在交互式 Windows 桌面运行独立测试实例，自动打开和关闭测试窗口。HTML 仅供设计参考。
 
-[更新记录](CHANGELOG.md)
+[更新记录](CHANGELOG.md) · [模块通信与待讨论事项](docs/data-flow.md)
 
 ## 目录
 

@@ -223,3 +223,6 @@ finally { File.Delete(weaponFile); }
 var csv = PracticeCsv.Format([new PracticeRun(Guid.NewGuid(), "=test", DateTimeOffset.Now,1,0,0,0,
     [new ShotRow(1,"ak47",12.5,73.1,Verdict.Good,"a,\"b\"")])]);
 Check(csv.Contains("\"'=test\"") && csv.Contains("12.5,73.1,合格,\"a,\"\"b\"\"\""),"CSV quoting and invariant decimals");
+Check(WeaponNames.Keys.Count() == 34 && WeaponNames.Display("weapon_NEGEV") == "内格夫" &&
+    WeaponNames.Display("sawedoff") == "截短霰弹枪", "Chinese weapon names");
+Check(csv.Contains("\"AK-47\"") && WeaponNames.Display("weapon_future") == "future", "export names and fallback");

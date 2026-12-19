@@ -24,7 +24,7 @@ public static class PracticeCsv
             {
                 var verdict = s.Verdict switch { Verdict.Good=>"合格", Verdict.Bad=>"不合格",
                     Verdict.Uncertain=>"不确定", _=>"排除" };
-                csv.AppendLine(FormattableString.Invariant($"{summary},{s.Number},{Cell(s.Weapon)},{s.Speed:R},{s.Limit:R},{verdict},{Cell(s.Reason)}"));
+                csv.AppendLine(FormattableString.Invariant($"{summary},{s.Number},{Cell(WeaponNames.Display(s.Weapon))},{s.Speed:R},{s.Limit:R},{verdict},{Cell(s.Reason)}"));
             }
         }
         return csv.ToString();

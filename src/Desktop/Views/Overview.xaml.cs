@@ -115,7 +115,7 @@ public partial class Overview : UserControl
         Empty.Visibility = run == null || run.Shots.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         RowHint.Text = detail ? "最近 200 枪  ·  u/s" : "最近 5 枪  ·  u/s";
         Shots.ItemsSource = run?.Shots.Take(detail ? 200 : 5).Select(s => new {
-            s.Number, Weapon=s.Weapon.Replace("weapon_", ""), Speed=s.Speed.ToString("F1"),
+            s.Number, Weapon=WeaponNames.Display(s.Weapon), Speed=s.Speed.ToString("F1"),
             Limit=s.Limit?.ToString("F1") ?? "—", s.Reason,
             Result=s.Verdict switch { Verdict.Good=>"合格", Verdict.Bad=>"不合格",
                 Verdict.Uncertain=>"不确定", _=>"排除" }

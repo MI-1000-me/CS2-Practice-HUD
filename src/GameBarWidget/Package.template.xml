@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+ xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ IgnorableNamespaces="uap uap3 desktop rescap">
+ <Identity Name="CS2PracticeHUD.Widget" Publisher="CN=PracticeHud, OID.2.25.311729368913984317654407730594956997722=1" Version="0.2.0.0" ProcessorArchitecture="x64"/>
+ <Properties><DisplayName>CS2 Practice HUD</DisplayName><PublisherDisplayName>Practice HUD</PublisherDisplayName><Logo>Logo50.png</Logo></Properties>
+ <Dependencies>
+  <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.22631.0"/>
+  <PackageDependency Name="Microsoft.VCLibs.140.00" MinVersion="14.0.0.0" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"/>
+ </Dependencies>
+ <Resources><Resource Language="zh-CN"/></Resources>
+ <Applications>
+  <Application Id="Hud" Executable="PracticeHud.Widget.exe" EntryPoint="PracticeHud.Widget.App">
+   <uap:VisualElements DisplayName="CS2 Practice HUD" Description="本地练习键鼠、速度与急停反馈" BackgroundColor="transparent" Square150x150Logo="Logo150.png" Square44x44Logo="Logo44.png"/>
+   <Extensions>
+    <desktop:Extension Category="windows.fullTrustProcess" Executable="Desktop\PracticeHud.Desktop.exe">
+     <desktop:FullTrustProcess>
+      <desktop:ParameterGroup GroupId="WidgetHost" Parameters="--gamebar-host"/>
+     </desktop:FullTrustProcess>
+    </desktop:Extension>
+    <uap3:Extension Category="windows.appExtension">
+     <uap3:AppExtension Name="microsoft.gameBarUIExtension" Id="PracticeHUD" DisplayName="CS2 Practice HUD" Description="本地练习反馈" PublicFolder="GameBar">
+      <uap3:Properties>
+       <GameBarWidget Type="Standard">
+        <HomeMenuVisible>true</HomeMenuVisible><PinningSupported>true</PinningSupported>
+        <Window>
+         <AllowForegroundTransparency>true</AllowForegroundTransparency>
+         <Size><Height>265</Height><Width>220</Width><MinHeight>150</MinHeight><MinWidth>200</MinWidth><MaxHeight>640</MaxHeight><MaxWidth>540</MaxWidth></Size>
+         <ResizeSupported><Horizontal>true</Horizontal><Vertical>true</Vertical></ResizeSupported>
+        </Window>
+       </GameBarWidget>
+      </uap3:Properties>
+     </uap3:AppExtension>
+    </uap3:Extension>
+   </Extensions>
+  </Application>
+ </Applications>
+ <Extensions>
+  <Extension Category="windows.activatableClass.inProcessServer">
+   <InProcessServer><Path>Microsoft.Gaming.XboxGameBar.dll</Path>
+    <!--CLASSES-->
+   </InProcessServer>
+  </Extension>
+  <Extension Category="windows.activatableClass.proxyStub">
+   <ProxyStub ClassId="00000355-0000-0000-C000-000000000046">
+    <Path>Microsoft.Gaming.XboxGameBar.winmd</Path>
+    <!--PROXIES-->
+   </ProxyStub>
+  </Extension>
+ </Extensions>
+ <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
+</Package>

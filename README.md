@@ -15,9 +15,11 @@ dotnet run --project tests/DesktopSmoke -c Release
 
 [更新记录](CHANGELOG.md) · [模块通信与待讨论事项](docs/data-flow.md)
 
-## 第二批进度
+## 第三批进度
 
-宿主已能逐枪评分、读取键位并在内存生成 HUD 显示快照。新版 Game Bar 绘制尚未接通，启动面板后游戏内暂时看不到 HUD。启动时只读 `%LocalAppData%\CS2PracticeHud\config.json`，无配置时使用默认值。统计随宿主退出清空，关闭面板仍继续处理。
+宿主已能逐枪评分、读取键位并在内存生成 HUD 显示快照。新版 [Game Bar 小组件](src/GameBarWidget) 已实现显示管道和绘制代码，尚未打包、安装和实机验证。单独启动面板不会显示游戏内 HUD。启动时只读 `%LocalAppData%\CS2PracticeHud\config.json`，无配置时使用默认值。统计随宿主退出清空，关闭面板仍继续处理。
+
+小组件编译需要 .NET 10 SDK 和本地 widget-kit（含 Xbox Game Bar SDK、CsWinRT 投影和 Windows SDK 引用程序集）。使用 `dotnet build src/GameBarWidget -c Release -p:Kit="本机 widget-kit 绝对路径"`。包清单是模板，不能直接部署。旧小组件使用不兼容的 v1 协议，历史安全报警仍待核查。
 
 ## 新版采集与通信测试
 

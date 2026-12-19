@@ -1,4 +1,8 @@
-﻿using System;
+using System;
+using System.Linq;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using PracticeHud.Core;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -33,6 +37,53 @@ class Test
                     ((Button)tabs.Children[n]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Check((ws.Content==home)==(n==0) && ((Button)tabs.Children[n]).IsTabStop,"Navigation "+n);
                 }
+                // Keep the fixture independent of the local user's current report.
+                var status=(DispatcherTimer)typeof(App).GetField("status",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(app)!;
+                status.Stop();
+                var journal = new PracticeJournal();
+                for (int n=1;n<=10;n++)
+                {
+                    journal.Begin(n%2==0 ? "de_mirage" : "de_dust2");
+                    for(int i=0;i<12;i++)
+                    {
+                        bool good=i<n;
+                        var sample=new MotionSample(i,TimeSpan.Zero,new(good?12:117,0,0),true);
+                        journal.Add(new Assessment(new Shot(sample,"weapon_ak47",73.1),
+                            good ? Verdict.Good : Verdict.Bad,good ? "已停稳" : "未停稳"));
+                    }
+                    journal.End();
+                }
+                var update=typeof(MainWindow).GetMethod("UpdatePractice",BindingFlags.NonPublic|BindingFlags.Instance)!;
+                update.Invoke(panel,new object[]{journal.Report,null});
+                T Find<T>(string name) => (T)((FrameworkElement)ws.Content).FindName(name);
+                void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                void Capture(string name)
+                {
+                    panel.UpdateLayout();
+                    if (Environment.GetEnvironmentVariable("HUD_CAPTURE") is not string dir) return;
+                    var bitmap=new RenderTargetBitmap((int)panel.ActualWidth,(int)panel.ActualHeight,96,96,PixelFormats.Pbgra32);
+                    bitmap.Render(panel);
+                    var encoder=new PngBitmapEncoder();
+                    encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                    using var file=System.IO.File.Create(System.IO.Path.Combine(dir,name+".png"));
+                    encoder.Save(file);
+                }
+                Check(Find<ItemsControl>("Shots").Items.Count==5 && Find<Panel>("Bars").Children.Count==10,"Dashboard history and five shots");
+                Capture("dashboard-test");
+                Click(Find<Button>("Details"));
+                Check(Find<ItemsControl>("Shots").Items.Count==12,"Shot details");
+                Click(Find<Button>("Older"));
+                Check(Find<TextBlock>("Context").Text.Contains("de_dust2"),"Older practice");
+                Click(Find<Button>("Newer"));
+                Check(Find<TextBlock>("Context").Text.Contains("de_mirage"),"Newer practice");
+                Click(Element<Button>("Theme"));
+                Capture("details-test");
+                Click(Element<Button>("Theme"));
+                panel.Width=470;
+                Click((Button)tabs.Children[0]);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Check(!Element<StackPanel>("Print").IsVisible && Find<Panel>("Bars").Children.Count==5,"Compact dashboard");
+                Capture("small-test");
                 panel.WindowState=WindowState.Minimized;
                 await Task.Delay(200);
                 menu.Items[0].PerformClick();

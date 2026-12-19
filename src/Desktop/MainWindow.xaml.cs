@@ -25,7 +25,9 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         var home = new Overview();
-        home.Navigate += index => SelectPage(index);
+        var details = new Overview(true);
+        views[2] = details;
+        home.Navigate += index => { SelectPage(index); details.Latest(); };
         views[0] = home;
         for (int i = 0; i < Pages.Length; i++)
         {
@@ -38,6 +40,15 @@ public partial class MainWindow : Window
         AutomationProperties.SetName(Theme, "切换到浅色");
         AutomationProperties.SetName(MaxButton, "最大化");
         SelectPage(0, false);
+    }
+
+    private PracticeHud.Core.PracticeReport report = new(null, []);
+    private string? warning;
+    internal void UpdatePractice(PracticeHud.Core.PracticeReport data, string? message)
+    {
+        report = data;
+        warning = message;
+        if (views[selected] is Overview page) page.Update(data, message);
     }
 
     private Button CreateLink(int index, bool choice)
@@ -73,6 +84,7 @@ public partial class MainWindow : Window
         Shell.IsEnabled = true;
         selected = index;
         Workspace.Content = views[index];
+        UpdatePractice(report, warning);
         AutomationProperties.SetName(Workspace, Pages[index].Name);
         for (int i = 0; i < Pages.Length; i++)
         {
@@ -198,7 +210,7 @@ public partial class MainWindow : Window
         light = !light;
         Application.Current.Resources.MergedDictionaries[0] = new ResourceDictionary
         {
-            Source = new Uri(light ? "Resources/Light.xaml" : "Resources/Dark.xaml", UriKind.Relative)
+            Source = new Uri("/PracticeHud.Desktop;component/Resources/" + (light ? "Light.xaml" : "Dark.xaml"), UriKind.Relative)
         };
         ThemeIcon.Template = (ControlTemplate)FindResource(light ? "Icon.moon" : "Icon.sun");
         Theme.ToolTip = light ? "切换到深色" : "切换到浅色";

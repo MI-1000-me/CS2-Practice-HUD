@@ -32,6 +32,7 @@ public partial class App : Application
             Task.Run(() => bridge.Serve(stop.Token)));
         status.Tick += (_, _) =>
         {
+            panel.UpdatePractice(receiver.Journal.Report, receiver.Journal.Warning);
             var s = receiver.State;
             panel.GameStatus.Text = s.Map == null ? "CS2 未连接" :
                 s.Latest == null ? "本地练习 · 等待角色" : "本地练习 · 已连接";

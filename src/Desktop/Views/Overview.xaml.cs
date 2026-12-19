@@ -1,66 +1,134 @@
-﻿using System;
+using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using PracticeHud.Core;
 
 namespace PracticeHud.Desktop.Views;
 
 public partial class Overview : UserControl
 {
-    public Overview()
+    private readonly bool detail;
+    private readonly TextBlock[] values = new TextBlock[5];
+    private PracticeReport report = new(null, []);
+    private PracticeRun[] runs = [];
+    private Guid? selected;
+    public event Action<int>? Navigate;
+
+    public Overview(bool detail = false)
     {
         InitializeComponent();
-        Loaded += (_,_) => Scroll.ScrollToTop();
+        this.detail = detail;
+        if (detail)
+        {
+            Title.Text = "练习数据";
+            RowsTitle.Text = "逐枪记录";
+            HistoryControls.Visibility = Visibility.Visible;
+            Trend.Visibility = Details.Visibility = Visibility.Collapsed;
+        }
+        string[] labels = ["急停率", "合格", "不合格", "不确定", "已排除"];
+        string[] colors = ["Ink","Pass","Fail","Ink","Ink"];
+        for (int i=0; i<labels.Length; i++)
+        {
+            var group = new StackPanel { Margin = new Thickness(0,4,0,4) };
+            group.Children.Add(new TextBlock { Text=labels[i], Style=(Style)FindResource("Note") });
+            var value = new TextBlock { FontSize=30, FontFamily=new("Segoe UI"),
+                FontWeight=FontWeights.SemiBold, Text="—" };
+            value.SetResourceReference(ForegroundProperty, colors[i]);
+            group.Children.Add(values[i]=value);
+            Metrics.Children.Add(group);
+        }
+        Metrics.ToolTip = "急停率 = 合格 ÷（合格 + 不合格）。不确定和排除项不计入。";
+        string[] titles = ["枪次","武器","速度","分界","判定","原因"];
+        double[] widths = [48,1.6,1.3,1.3,1.1,2.7];
+        for (int i=0;i<titles.Length;i++)
+        {
+            ColumnLabels.ColumnDefinitions.Add(new ColumnDefinition {
+                Width=new GridLength(widths[i], i==0 ? GridUnitType.Pixel : GridUnitType.Star) });
+            var text = new TextBlock { Text=titles[i], Style=(Style)FindResource("Note"),
+                VerticalAlignment=VerticalAlignment.Center };
+            Grid.SetColumn(text,i);
+            ColumnLabels.Children.Add(text);
+        }
+        Render();
     }
-
-    public event Action<int>? Navigate;
-    private void Go(object sender, RoutedEventArgs e) => Navigate?.Invoke(int.Parse((string)((Button)sender).Tag));
 
     private void ResizeOverview(object sender, SizeChangedEventArgs e)
     {
-        double w = ActualWidth, h = ActualHeight;
-        bool narrow = w <= 690, stacked = w <= 865, compact = w <= 1080;
-        bool low = !stacked && h <= 570;
-        double gutter = narrow ? w*.06 : compact ? w*.04 : w > 1460 ? (w-1304)/2 : w*.0515;
-        double vertical = narrow ? 24 : low ? 20 : 30;
-        Intro.Padding = new Thickness(gutter, vertical, gutter, vertical);
-        Intro.MinHeight = narrow ? 0 : low ? Math.Clamp(h*.35,168,206) : Math.Clamp(h*.35,186,265);
-        Headline.FontSize = narrow ? Math.Clamp(w*.07,28,36) :
-            low ? Math.Clamp(w*.0328,33,41) : Math.Clamp(w*.035,34,52);
-        Copy.Margin = new Thickness(0,0,narrow ? 0 : 305,0);
-        Summary.FontSize = stacked ? 13 : 14;
-        Summary.Margin = new Thickness(0,narrow || low ? 10 : 13,0,0);
-        Summary.Text = "为 CS2 本地练习设计的悬浮显示工具。" + (narrow ? "" : "\n") +
-            "在游戏中查看键鼠输入与移动速度，练习后回顾急停表现。";
-        Grid.SetRow(Actions,narrow ? 1 : 0);
-        Actions.HorizontalAlignment = narrow ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        Actions.Margin = new Thickness(0,narrow ? 18 : 0,0,0);
+        if (!detail && (e.PreviousSize.Width < 720) != (ActualWidth < 720)) DrawTrend();
+        Metrics.Columns = ActualWidth < 720 ? 3 : 5;
+        Shots.FontSize = ActualWidth < 720 ? 12 : 14;
+    }
 
-        double top = narrow ? 24 : low ? Math.Clamp(h*.039,14,22) : Math.Clamp(h*.0555,25,55);
-        Details.Margin = new Thickness(gutter,top,gutter,low ? 15 : 26);
-        Gap.Width = new GridLength(narrow ? 0 : w*(compact ? .04 : .06));
-        LinkColumn.Width = stacked ? new GridLength(narrow ? 0 : 206) : new GridLength(1,GridUnitType.Star);
-        LinkColumn.MinWidth = stacked ? 0 : 225;
-        Grid.SetRow(Links,narrow ? 1 : 0);
-        Grid.SetColumn(Links,narrow ? 0 : 2);
-        Links.Margin = new Thickness(0,narrow ? 24 : 0,0,0);
-        Links.Padding = new Thickness(narrow ? 0 : Math.Min(60,w*(compact ? .035 : .04)),0,0,0);
-        Links.BorderThickness = new Thickness(narrow ? 0 : 1,0,0,0);
-        Features.Margin = Quick.Margin = new Thickness(0,narrow ? 8 : low ? 9 : 13,0,0);
-        foreach (Border item in Features.Children)
+    internal void Update(PracticeReport next, string? warning)
+    {
+        Warning.Text = warning;
+        Warning.Visibility = warning == null ? Visibility.Collapsed : Visibility.Visible;
+        if (ReferenceEquals(report,next)) return;
+        bool changedHistory = !ReferenceEquals(report.History,next.History);
+        report = next;
+        runs = next.Current == null ? next.History.ToArray() : next.History.Prepend(next.Current).ToArray();
+        if (changedHistory && !detail) DrawTrend();
+        Render();
+    }
+
+    private static string Rate(PracticeRun? run) => run?.Rate is double rate ? $"{rate:F1}%" : "—";
+
+    private void DrawTrend()
+    {
+        Bars.Children.Clear();
+        NoHistory.Visibility = report.History.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        int count = ActualWidth is > 0 and < 720 ? 5 : 10;
+        TrendHint.Text = $"近 {count} 次  ·  从早到晚";
+        foreach (var run in report.History.Take(count).Reverse())
         {
-            item.MinHeight = low ? Math.Clamp(h*.109,46,56) : Math.Clamp(h*.108,48,76);
-            item.Padding = new Thickness(0,narrow ? 13 : low ? 7 : 11,0,narrow ? 13 : low ? 7 : 11);
-            var row = (Grid)item.Child;
-            row.ColumnDefinitions[0].Width = stacked ? new GridLength(1,GridUnitType.Star) : new GridLength(compact ? 132 : 156);
-            row.ColumnDefinitions[1].Width = stacked ? new GridLength(0) : new GridLength(1,GridUnitType.Star);
-            var description = (TextBlock)row.Children[1];
-            Grid.SetColumn(description, stacked ? 0 : 1);
-            Grid.SetRow(description, stacked ? 1 : 0);
-            description.Margin = new Thickness(stacked && !narrow ? 33 : 0,narrow ? 7 : stacked ? 4 : 0,0,0);
-            description.FontSize = compact ? 13 : 14;
-            description.LineHeight = description.FontSize*1.7;
+            var column = new StackPanel { VerticalAlignment=VerticalAlignment.Bottom,
+                ToolTip=$"{run.Started.LocalDateTime:MM-dd HH:mm}  {run.Map}  ·  {Rate(run)}" };
+            var bar = new Border { Width=24, Height=(run.Rate ?? 0)*.70, CornerRadius=new(3,3,0,0) };
+            bar.SetResourceReference(BackgroundProperty, "Pass");
+            var label = new TextBlock { Text=Rate(run), HorizontalAlignment=HorizontalAlignment.Center, FontSize=12 };
+            column.Children.Add(label);
+            column.Children.Add(bar);
+            column.Children.Add(new TextBlock { Text=run.Started.LocalDateTime.ToString("MM-dd"),
+                Style=(Style)FindResource("Note"), Height=22, VerticalAlignment=VerticalAlignment.Center,
+                HorizontalAlignment=HorizontalAlignment.Center });
+            Bars.Children.Add(column);
         }
-        foreach (Border item in Quick.Children)
-            item.MinHeight = narrow ? 48 : stacked ? 54 : low ? Math.Clamp(h*.0872,37,45) : Math.Clamp(h*.0864,39,61);
+    }
+
+    private int Index => Math.Max(0,Array.FindIndex(runs, r => r.Id == selected));
+    private void Render()
+    {
+        int index = Index;
+        var run = runs.ElementAtOrDefault(index);
+        if (index == 0) selected = null;
+        Newer.IsEnabled = index > 0;
+        Older.IsEnabled = index+1 < runs.Length;
+        var state = run == report.Current ? "练习中" : detail ? "已结束" : "最近一次";
+        Context.Text = run == null ? "尚无练习记录" :
+            $"{state}  ·  {run.Map}  ·  {run.Started.LocalDateTime:yyyy-MM-dd HH:mm:ss}";
+        int?[] counts = [run?.Good,run?.Bad,run?.Uncertain,run?.Excluded];
+        values[0].Text=Rate(run);
+        for (int i=0;i<counts.Length;i++) values[i+1].Text=counts[i]?.ToString() ?? "—";
+        Empty.Visibility = run == null || run.Shots.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        RowHint.Text = detail ? "最近 200 枪  ·  u/s" : "最近 5 枪  ·  u/s";
+        Shots.ItemsSource = run?.Shots.Take(detail ? 200 : 5).Select(s => new {
+            s.Number, Weapon=s.Weapon.Replace("weapon_", ""), Speed=s.Speed.ToString("F1"),
+            Limit=s.Limit?.ToString("F1") ?? "—", s.Reason,
+            Result=s.Verdict switch { Verdict.Good=>"合格", Verdict.Bad=>"不合格",
+                Verdict.Uncertain=>"不确定", _=>"排除" }
+        }).ToArray();
+    }
+
+    internal void Latest() { selected=null; Render(); Scroll.ScrollToTop(); }
+    private void ShowDetails(object sender, RoutedEventArgs e) => Navigate?.Invoke(2);
+    private void MoveOlder(object sender, RoutedEventArgs e) => Move(Index+1);
+    private void MoveNewer(object sender, RoutedEventArgs e) => Move(Index-1);
+    private void Move(int index)
+    {
+        if (index < 0 || index >= runs.Length) return;
+        selected=runs[index].Id;
+        Render();
+        Scroll.ScrollToTop();
     }
 }

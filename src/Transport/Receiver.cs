@@ -6,6 +6,8 @@ namespace PracticeHud.Transport;
 
 public sealed record LiveState(string? Map, bool Alive, MotionSample? Latest, Packet? LastShot)
 {
+    public bool Fresh(long now) => Map != null && Alive && Latest is { } sample &&
+        now - (long)sample.Time.TotalMilliseconds is >= 0 and < 400;
     public Score Score { get; init; } = new();
     public Assessment? Feedback { get; init; }
     public static readonly LiveState Offline = new(null, false, null, null);
@@ -17,6 +19,8 @@ public sealed class Receiver
     private readonly PracticeSession session = new(1280);
     private volatile LiveState state = LiveState.Offline;
     public LiveState State => state;
+    private volatile int peerPid;
+    public int PeerPid => peerPid;
     public volatile string? LastError;
     private readonly string pipeName;
     private readonly string peer;
@@ -34,7 +38,8 @@ public sealed class Receiver
                 await using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1,
                     PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await pipe.WaitForConnectionAsync(stop);
-                if (!Wire.CheckPeer(pipe, peer)) throw new InvalidDataException();
+                if (!Wire.CheckPeer(pipe, peer, out int pid)) throw new InvalidDataException();
+                peerPid = pid;
                 LastError = null;
                 await Receive(pipe, stop);
             }
@@ -42,6 +47,7 @@ public sealed class Receiver
                 InvalidDataException or JsonException or OperationCanceledException) { LastError = ex.Message; }
             finally
             {
+                peerPid = 0;
                 Reset(LifeEnd.Disconnect);
             }
             if (!stop.IsCancellationRequested) await Task.Delay(250, stop);

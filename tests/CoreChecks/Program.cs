@@ -120,3 +120,23 @@ analysis.StopPractice();
 Shoot(analysis,320,100);
 analysis.Accept(At(321,100));
 Check(analysis.Records.Count == count+1,"manual stop discards pending and pauses scoring");
+
+var layout = JumpBindings.Parse(["\"bindings\"", "{", "\"SPACE\" \"+back\"", "\"S\" \"\"", "\"MWHEELDOWN\" \"+jump\"", "}"]);
+Check(layout == (KeyLayout.SpaceBack | KeyLayout.WheelDown), "space back and wheel jump config");
+var keys = new KeyState(layout, JumpBindings.Mask(layout, k => k == 0x20, false));
+Check(keys.Mask == 4 && keys.Label(2) == "空格" && keys.Label(6) == "滚轮↓", "physical space maps to back");
+Check(JumpBindings.Mask(layout,k => k == 0x53,false) == 0, "unbound S");
+var pulse = new WheelPulse();
+pulse.Push(layout,120,100);
+Check(!pulse.Active(101),"wrong wheel direction ignored");
+pulse.Push(layout,-120,100);
+Check(pulse.Active(239) && !pulse.Active(240),"wheel expiry");
+pulse.Push(layout,-120,300);
+pulse.Push(layout,-120,400);
+Check(pulse.Active(539) && JumpBindings.Mask(layout,k => false,true) == 64,"extend pulse");
+pulse.Clear();
+Check(!pulse.Active(450),"clear on focus loss");
+Check(JumpBindings.Mask(KeyLayout.Standard,k => true,false) == 511 &&
+    JumpBindings.Mask(KeyLayout.Standard,k => false,false) == 0,"nine keys press and release");
+Check(JumpBindings.Mask(KeyLayout.WheelUp | KeyLayout.AlsoSpaceJump,k => k == 32,false) == 64,
+    "dual jump");

@@ -26,10 +26,13 @@ internal static class Wire
     private static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out int pid);
 
     public static bool CheckPeer(PipeStream pipe, string name)
+        => CheckPeer(pipe, name, out _);
+
+    public static bool CheckPeer(PipeStream pipe, string name, out int pid)
     {
+        pid = 0;
         try
         {
-            int pid;
             bool valid = pipe is NamedPipeServerStream
                 ? GetNamedPipeClientProcessId(pipe.SafePipeHandle, out pid)
                 : GetNamedPipeServerProcessId(pipe.SafePipeHandle, out pid);

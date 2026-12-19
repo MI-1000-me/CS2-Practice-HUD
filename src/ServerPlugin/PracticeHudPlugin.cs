@@ -1,0 +1,159 @@
+using System.Diagnostics;
+using CounterStrikeSharp.API;
+using CounterStrikeSharp.API.Core;
+using PracticeHud.Transport;
+
+namespace PracticeHud.ServerPlugin;
+
+public sealed class PracticeHudPlugin : BasePlugin
+{
+    public override string ModuleName => "CS2 Practice HUD telemetry v2";
+    public override string ModuleVersion => "0.2.0";
+    public override string ModuleAuthor => "CS2 Practice HUD";
+    private readonly Publisher publisher = new();
+    private readonly CancellationTokenSource stop = new();
+    private Publisher.Connection? link;
+    private string? map;
+    private int slot = -1, lastTick = -1;
+    private bool alive, ending;
+    private long heartbeat;
+
+    public override void Load(bool hotReload)
+    {
+        if (!IsClient()) return;
+        RegisterListener<Listeners.OnMapStart>(_ => { End(Kind.MapEnd); ending = false; });
+        RegisterListener<Listeners.OnMapEnd>(() => { ending = true; End(Kind.MapEnd); });
+        RegisterListener<Listeners.OnTick>(Tick);
+        RegisterEventHandler<EventPlayerDeath>((e, info) =>
+        {
+            if (e.Userid is { IsValid:true, IsBot:false } player && player.Slot == slot) SetAlive(false);
+            return HookResult.Continue;
+        });
+        RegisterEventHandler<EventPlayerSpawn>((e, info) =>
+        {
+            if (e.Userid is { IsValid:true, IsBot:false } player && player.Slot == slot &&
+                LocalPlayer(out _)?.Slot == slot) SetAlive(true);
+            return HookResult.Continue;
+        });
+        RegisterEventHandler<EventWeaponFire>(Shot);
+        _ = Task.Run(() => publisher.Run(stop.Token));
+    }
+
+    public override void Unload(bool hotReload) => stop.Cancel();
+
+    private static bool IsClient()
+    {
+        using var process = Process.GetCurrentProcess();
+        return process.ProcessName.Equals("cs2",StringComparison.OrdinalIgnoreCase)
+            && !Environment.GetCommandLineArgs().Contains("-dedicated", StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static CCSPlayerController? LocalPlayer(out string state)
+    {
+        state = "no-human";
+        CCSPlayerController? local = null;
+        foreach (var player in Utilities.GetPlayers())
+        {
+            if (!player.IsValid || player.IsBot || player.IsHLTV) continue;
+            if (local != null) { state = "multiple-humans"; return null; }
+            var address = player.IpAddress;
+            if (!PracticeAddress.IsLoopback(address, out state)) return null;
+            local = player;
+        }
+        return local;
+    }
+
+    private void Notify(Kind kind, string? name = null) =>
+        link?.Send(new Packet(kind, Server.TickCount, Environment.TickCount64, name));
+
+    private void End(Kind reason)
+    {
+        if (map != null) Notify(reason);
+        map = null;
+        alive = false;
+        slot = lastTick = -1;
+    }
+
+    private void SetAlive(bool value)
+    {
+        if (map == null || alive == value) return;
+        alive = value;
+        Notify(value ? Kind.Spawn : Kind.Death);
+    }
+
+    private void Tick()
+    {
+        var current = publisher.Current;
+        if (current != link)
+        {
+            link = null;
+            End(Kind.Inactive);
+            link = current;
+        }
+        if (link == null || ending) return;
+        int tick = Server.TickCount;
+        if (tick == lastTick) return;
+        var player = LocalPlayer(out _);
+        if (player == null || tick < 0 || string.IsNullOrWhiteSpace(Server.MapName))
+        {
+            End(Kind.Inactive);
+            return;
+        }
+        if (map != null && (tick < lastTick || map != Server.MapName)) End(Kind.MapEnd);
+        if (map != null && slot != player.Slot) End(Kind.Inactive);
+        if (map == null)
+        {
+            map = Server.MapName;
+            slot = player.Slot;
+            Notify(Kind.Map, map);
+        }
+        lastTick = tick;
+        if (player.PlayerPawn.Value is not { IsValid:true } pawn ||
+            pawn.LifeState != (byte)LifeState_t.LIFE_ALIVE)
+        {
+            SetAlive(false);
+            if (Environment.TickCount64 >= heartbeat)
+            {
+                Notify(Kind.Heartbeat);
+                heartbeat = Environment.TickCount64 + 250;
+            }
+            return;
+        }
+        var v = pawn.AbsVelocity;
+        if (v == null) { End(Kind.Inactive); return; }
+        SetAlive(true);
+        link.Send(new Packet(Kind.Sample, tick, Environment.TickCount64,
+            X:v.X, Y:v.Y, Z:v.Z, Grounded:Grounded(pawn)));
+    }
+
+    private static bool Grounded(CCSPlayerPawn pawn) =>
+        (pawn.Flags & 1u) != 0 && pawn.MoveType == MoveType_t.MOVETYPE_WALK;
+
+    private HookResult Shot(EventWeaponFire e, GameEventInfo info)
+    {
+        if (!alive || link == null || publisher.Current != link ||
+            e.Userid is not { IsValid:true, IsBot:false } player || player.Slot != slot ||
+            LocalPlayer(out _)?.Slot != slot || string.IsNullOrEmpty(e.Weapon))
+            return HookResult.Continue;
+        var pawn = player.PlayerPawn.Value;
+        if (pawn == null || !pawn.IsValid || pawn.LifeState != (byte)LifeState_t.LIFE_ALIVE)
+            return HookResult.Continue;
+        var v = pawn.AbsVelocity;
+        if (v == null) return HookResult.Continue;
+        var active = pawn.WeaponServices?.ActiveWeapon.Value;
+        if (active is not { IsValid: true }) return HookResult.Continue;
+        var item = active.As<CCSWeaponBase>();
+        var data = item.VData;
+        if (data == null || data.WeaponType is not (CSWeaponType.WEAPONTYPE_PISTOL or
+            CSWeaponType.WEAPONTYPE_SUBMACHINEGUN or CSWeaponType.WEAPONTYPE_RIFLE or
+            CSWeaponType.WEAPONTYPE_SHOTGUN or CSWeaponType.WEAPONTYPE_SNIPER_RIFLE or
+            CSWeaponType.WEAPONTYPE_MACHINEGUN)) return HookResult.Continue;
+        var mode = (int)item.WeaponMode;
+        var speeds = data.MaxSpeed.Values;
+        var maximum = (uint)mode < (uint)speeds.Length ? speeds[mode] : 0;
+        link.Send(new Packet(Kind.Shot, Server.TickCount, Environment.TickCount64,
+            X:v.X, Y:v.Y, Z:v.Z, Grounded:Grounded(pawn), Weapon:e.Weapon,
+            MaxSpeed:float.IsFinite(maximum) && maximum > 0 ? maximum : 0));
+        return HookResult.Continue;
+    }
+}

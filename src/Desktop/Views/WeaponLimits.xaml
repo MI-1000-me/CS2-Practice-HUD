@@ -13,8 +13,15 @@
    <Button x:Name="SaveButton" Style="{StaticResource Primary}" Content="保存设置" Click="Save"/>
    <TextBlock x:Name="Status" Margin="14,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center"/>
   </DockPanel>
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-   <WrapPanel x:Name="Fields"/>
+  <ScrollViewer SizeChanged="ArrangeGroups" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+   <StackPanel>
+    <StackPanel x:Name="Fields" Orientation="Horizontal">
+     <StackPanel x:Name="Pistols"/>
+     <StackPanel x:Name="MidTier"/>
+     <StackPanel x:Name="Rifles"/>
+    </StackPanel>
+    <StackPanel x:Name="Extra" Visibility="Collapsed"/>
+   </StackPanel>
   </ScrollViewer>
  </DockPanel>
 </UserControl>

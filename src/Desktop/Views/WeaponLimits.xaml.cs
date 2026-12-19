@@ -28,13 +28,49 @@ public partial class WeaponLimits : UserControl
             Status.Text = "无法读取分界文件，已使用原配置。保存将替换该文件。";
         }
         Auto.IsChecked = receiver.Rules.Automatic;
+        AddGroup(Pistols, "手枪", ["glock","usp_silencer","hkp2000","elite","p250",
+            "tec9","fiveseven","cz75a","deagle","revolver"]);
+        AddGroup(MidTier, "中级武器", ["mac10","mp9","mp7","mp5sd","ump45","p90","bizon",
+            "nova","xm1014","sawedoff","mag7","negev","m249"]);
+        AddGroup(Rifles, "高级武器", ["galilar","famas","ak47","m4a1","m4a1_silencer","sg556",
+            "aug","ssg08","awp","g3sg1","scar20"]);
+        var extra = receiver.Rules.Overrides!.Keys.Where(k => !boxes.ContainsKey(k)).ToArray();
+        if (extra.Length > 0)
+        {
+            Extra.Visibility = Visibility.Visible;
+            AddGroup(Extra, "其他自定义武器", extra);
+        }
+    }
+
+    private void ArrangeGroups(object sender, SizeChangedEventArgs args)
+    {
+        double available = args.NewSize.Width - 20;
+        bool wide = available >= 760;
+        Fields.Orientation = wide ? Orientation.Horizontal : Orientation.Vertical;
+        foreach (StackPanel column in Fields.Children)
+        {
+            column.Width = wide ? (available - 48) / 3 : double.NaN;
+            column.Margin = wide && column != Rifles ? new Thickness(0,0,24,0) : default;
+        }
+    }
+
+    private void AddGroup(StackPanel column, string title, string[] keys)
+    {
         var limits = receiver.Rules.Overrides!;
-        foreach (var key in WeaponNames.Keys.Concat(limits.Keys).Distinct(StringComparer.OrdinalIgnoreCase))
+        var header = new DockPanel { Margin = new Thickness(0,0,0,9) };
+        var unit = new TextBlock { Text="u/s", FontSize=12, VerticalAlignment=VerticalAlignment.Center };
+        unit.SetResourceReference(ForegroundProperty,"Label");
+        DockPanel.SetDock(unit,Dock.Right);
+        header.Children.Add(unit);
+        header.Children.Add(new TextBlock { Text=title, FontSize=16, FontWeight=FontWeights.SemiBold });
+        var line = new Border { Child=header, BorderThickness=new Thickness(0,0,0,1), Margin=new Thickness(0,0,0,10) };
+        line.SetResourceReference(BorderBrushProperty,"Line");
+        column.Children.Add(line);
+        foreach (var key in keys)
         {
             var name = WeaponNames.Display(key);
-            var group = new DockPanel { Width=254, Margin=new Thickness(0,0,20,12) };
-            group.Children.Add(new TextBlock { Text=name, Width=138, VerticalAlignment=VerticalAlignment.Center });
-            var box = new TextBox { Padding=new Thickness(10,6,10,6), ToolTip=name+" · u/s",
+            var group = new DockPanel { Margin=new Thickness(0,0,0,4) };
+            var box = new TextBox { Width=94, Padding=new Thickness(8,1,8,1), ToolTip=name+" · u/s",
                 Text=limits.TryGetValue(key,out var value) && value>0 ? value.ToString(CultureInfo.InvariantCulture) : "" };
             box.SetResourceReference(ForegroundProperty,"Ink");
             box.SetResourceReference(BackgroundProperty,"Intro");
@@ -42,8 +78,10 @@ public partial class WeaponLimits : UserControl
             box.SetResourceReference(TextBox.CaretBrushProperty,"Ink");
             System.Windows.Automation.AutomationProperties.SetName(box,name+" 速度上限");
             boxes[key]=box;
+            DockPanel.SetDock(box,Dock.Right);
             group.Children.Add(box);
-            Fields.Children.Add(group);
+            group.Children.Add(new TextBlock { Text=name, TextWrapping=TextWrapping.Wrap, VerticalAlignment=VerticalAlignment.Center });
+            column.Children.Add(group);
         }
     }
 

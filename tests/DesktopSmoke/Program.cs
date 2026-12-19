@@ -87,8 +87,17 @@ class Test
                 panel.Width=1160;
                 Click((Button)tabs.Children[1]);
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                Check(Find<WrapPanel>("Fields").Children.Count>=34,"Weapon settings");
+                var columns=Find<StackPanel>("Fields");
+                Check(columns.Orientation==Orientation.Horizontal && columns.Children.Count==3,"Three weapon columns");
+                var groups=columns.Children.Cast<StackPanel>().ToArray();
+                var names=groups.SelectMany(g=>g.Children.OfType<DockPanel>())
+                    .Select(row=>((TextBlock)row.Children[1]).Text);
+                Check(groups.Select(g=>g.Children.Count-1).SequenceEqual(new[]{10,13,11}) &&
+                    names.Order().SequenceEqual(WeaponNames.Keys.Select(WeaponNames.Display).Order()),"All 34 weapons once");
                 Capture("weapons-test");
+                panel.Width=470;
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Check(columns.Orientation==Orientation.Vertical,"Stacked weapon groups");
                 panel.WindowState=WindowState.Minimized;
                 await Task.Delay(200);
                 menu.Items[0].PerformClick();

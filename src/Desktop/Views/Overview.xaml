@@ -44,6 +44,11 @@
      </Grid>
     </StackPanel>
    </Border>
+   <WrapPanel x:Name="Exports" Margin="0,12,0,0" Visibility="Collapsed">
+    <Button x:Name="ExportCurrent" Style="{StaticResource Action}" Content="导出本场 CSV" Click="Export"/>
+    <Button x:Name="ExportAll" Style="{StaticResource Action}" Content="导出全部 CSV" Margin="8,0,0,0" Click="Export"/>
+    <TextBlock x:Name="ExportStatus" Margin="10,0,0,0" Style="{StaticResource Note}" VerticalAlignment="Center"/>
+   </WrapPanel>
    <DockPanel Margin="0,12,0,8">
     <TextBlock x:Name="RowHint" DockPanel.Dock="Right" Style="{StaticResource Note}" VerticalAlignment="Center"/>
     <TextBlock x:Name="RowsTitle" Text="最近开枪" Style="{StaticResource Heading}"/>

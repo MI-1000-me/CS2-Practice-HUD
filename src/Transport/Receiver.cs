@@ -25,7 +25,8 @@ public sealed class Receiver
     public volatile string? LastError;
     private readonly string pipeName;
     private readonly string peer;
-    private readonly ScoringRules rules;
+    private volatile ScoringRules rules;
+    public ScoringRules Rules { get => rules; set => rules = value; }
     public Receiver(ScoringRules? rules = null, string? historyPath = null) : this(Wire.Name, "cs2", rules, historyPath) { }
     internal Receiver(string name, string expectedPeer, ScoringRules? scoring = null, string? historyPath = null)
     {

@@ -23,7 +23,7 @@ public partial class Overview : UserControl
         {
             Title.Text = "练习数据";
             RowsTitle.Text = "逐枪记录";
-            HistoryControls.Visibility = Visibility.Visible;
+            HistoryControls.Visibility = Exports.Visibility = Visibility.Visible;
             Trend.Visibility = Details.Visibility = Visibility.Collapsed;
         }
         string[] labels = ["急停率", "合格", "不合格", "不确定", "已排除"];
@@ -102,6 +102,8 @@ public partial class Overview : UserControl
         int index = Index;
         var run = runs.ElementAtOrDefault(index);
         if (index == 0) selected = null;
+        ExportCurrent.IsEnabled = run?.Shots.Count > 0;
+        ExportAll.IsEnabled = runs.Any(x => x.Shots.Count > 0);
         Newer.IsEnabled = index > 0;
         Older.IsEnabled = index+1 < runs.Length;
         var state = run == report.Current ? "练习中" : detail ? "已结束" : "最近一次";
@@ -118,6 +120,24 @@ public partial class Overview : UserControl
             Result=s.Verdict switch { Verdict.Good=>"合格", Verdict.Bad=>"不合格",
                 Verdict.Uncertain=>"不确定", _=>"排除" }
         }).ToArray();
+    }
+
+    private async void Export(object sender, RoutedEventArgs e)
+    {
+        bool all = sender == ExportAll;
+        PracticeRun[] snapshot = all ? runs : [runs[Index]];
+        var dialog = new Microsoft.Win32.SaveFileDialog {
+            Filter="CSV 表格 (*.csv)|*.csv", DefaultExt=".csv", AddExtension=true,
+            FileName=$"CS2-{(all ? "全部练习" : "本场练习")}-{DateTime.Now:yyyyMMdd-HHmmss}.csv" };
+        if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+        try
+        {
+            var data = PracticeCsv.Format(snapshot);
+            await System.IO.File.WriteAllTextAsync(dialog.FileName, data, new System.Text.UTF8Encoding(true));
+            ExportStatus.Text = $"已导出 {snapshot.Sum(x=>x.Shots.Count)} 枪";
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        { ExportStatus.Text = "导出失败，请检查文件是否被占用或换一个目录。"; }
     }
 
     internal void Latest() { selected=null; Render(); Scroll.ScrollToTop(); }

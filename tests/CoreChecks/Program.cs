@@ -207,3 +207,19 @@ try
     Check(damaged.Warning != null && File.ReadAllText(file) == "bad", "preserve damaged file");
 }
 finally { File.Delete(file); }
+
+var weaponFile = Path.Combine(Path.GetTempPath(), $"weapons-{Guid.NewGuid():N}.json");
+try
+{
+    WeaponSettings.Save(weaponFile, new(true, new Dictionary<string,double> {
+        ["tec9"]=45.5, ["deagle"]=55, ["mp9"]=65, ["ak47"]=75 }));
+    var custom = WeaponSettings.Load(weaponFile,new());
+    Check(custom.Limit("weapon_TEC9",200)==45.5 && custom.Limit("deagle",200)==55 &&
+        custom.Limit("weapon_mp9",200)==65 && custom.Limit("ak47",200)==75, "per-weapon settings persist");
+    Check(custom.Limit("awp",100)==34 && custom.Limit("awp",200)==68 &&
+        (custom with {Automatic=false}).Limit("awp",200)==null,"mode-dependent automatic limit");
+}
+finally { File.Delete(weaponFile); }
+var csv = PracticeCsv.Format([new PracticeRun(Guid.NewGuid(), "=test", DateTimeOffset.Now,1,0,0,0,
+    [new ShotRow(1,"ak47",12.5,73.1,Verdict.Good,"a,\"b\"")])]);
+Check(csv.Contains("\"'=test\"") && csv.Contains("12.5,73.1,合格,\"a,\"\"b\"\"\""),"CSV quoting and invariant decimals");

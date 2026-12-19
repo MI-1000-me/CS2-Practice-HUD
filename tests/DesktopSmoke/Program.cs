@@ -84,6 +84,11 @@ class Test
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(!Element<StackPanel>("Print").IsVisible && Find<Panel>("Bars").Children.Count==5,"Compact dashboard");
                 Capture("small-test");
+                panel.Width=1160;
+                Click((Button)tabs.Children[1]);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Check(Find<WrapPanel>("Fields").Children.Count>=34,"Weapon settings");
+                Capture("weapons-test");
                 panel.WindowState=WindowState.Minimized;
                 await Task.Delay(200);
                 menu.Items[0].PerformClick();

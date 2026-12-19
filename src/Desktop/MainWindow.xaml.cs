@@ -21,11 +21,14 @@ public partial class MainWindow : Window
     private int selected;
     private bool light;
 
-    public MainWindow()
+    internal MainWindow(PracticeHud.Transport.Receiver receiver)
     {
         InitializeComponent();
         var home = new Overview();
         var details = new Overview(true);
+        views[1] = new WeaponLimits(receiver, System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CS2PracticeHud", "weapons-v1.json"));
         views[2] = details;
         home.Navigate += index => { SelectPage(index); details.Latest(); };
         views[0] = home;

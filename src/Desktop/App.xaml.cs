@@ -23,10 +23,10 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        var panel = new MainWindow();
-        MainWindow = panel;
         hud = new HudRuntime();
         var receiver = hud.Receiver;
+        var panel = new MainWindow(receiver);
+        MainWindow = panel;
         var bridge = new WidgetBridge(hud.Center);
         listening = Task.WhenAll(Task.Run(() => receiver.Run(stop.Token)),
             Task.Run(() => bridge.Serve(stop.Token)));

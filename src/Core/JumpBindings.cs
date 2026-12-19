@@ -11,6 +11,7 @@ public enum KeyLayout
 
 public readonly record struct KeyState(KeyLayout Layout, int Mask)
 {
+    public static int Count => Labels.Length;
     public const int LeftMouse = 4;
     internal static readonly int[] VKeys = [0x57,0x41,0x53,0x44,1,2,0x20,0x10,0x11];
     private static readonly string[] Labels = ["W","A","S","D","LMB","RMB","SPACE","SHIFT","CTRL"];

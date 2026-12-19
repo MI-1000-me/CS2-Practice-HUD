@@ -15,6 +15,10 @@ dotnet run --project tests/DesktopSmoke -c Release
 
 [更新记录](CHANGELOG.md) · [模块通信与待讨论事项](docs/data-flow.md)
 
+## 第二批进度
+
+宿主已能逐枪评分、读取键位并在内存生成 HUD 显示快照。新版 Game Bar 绘制尚未接通，启动面板后游戏内暂时看不到 HUD。启动时只读 `%LocalAppData%\CS2PracticeHud\config.json`，无配置时使用默认值。统计随宿主退出清空，关闭面板仍继续处理。
+
 ## 新版采集与通信测试
 
 在 Windows 上用 .NET 9 SDK 运行以下检查。最后一条在同一进程中使用独立测试管道，不连接 CS2，也不会启动旧小组件。

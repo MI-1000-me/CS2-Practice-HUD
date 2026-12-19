@@ -140,3 +140,35 @@ Check(JumpBindings.Mask(KeyLayout.Standard,k => true,false) == 511 &&
     JumpBindings.Mask(KeyLayout.Standard,k => false,false) == 0,"nine keys press and release");
 Check(JumpBindings.Mask(KeyLayout.WheelUp | KeyLayout.AlsoSpaceJump,k => k == 32,false) == 64,
     "dual jump");
+
+var style = new HudStyle { Bad = "#AA00FF" };
+var hud = new HudCenter(style);
+var physical = new KeyState(KeyLayout.Standard, 1 << KeyState.LeftMouse);
+string Left() => hud.Latest!.Frame.Keys[KeyState.LeftMouse].Color;
+var result = new Assessment(new Shot(Sample(10,100), "w", 30), Verdict.Bad, "");
+var total = new Score(1,1);
+hud.Publish(Sample(1,0),physical,new(),null,0);
+Check(Left() == style.Pressed && hud.Latest!.Frame.Rate == "—" && hud.Latest.Frame.Speed == "5.0 u/s",
+    "ordinary mouse press has no score");
+hud.Publish(Sample(10,100),default,total,result,100);
+var oldFrame = hud.Latest!.Frame;
+Check(Left() == "#AA00FF" && hud.Latest.Snapshot.Feedback == Verdict.Bad &&
+    oldFrame.Rate=="50.0%", "custom feedback and formatted rate");
+hud.Publish(Sample(11,200),physical,total,result,200);
+Check(Left()==style.Bad, "feedback overrides re-press");
+var good = new Assessment(new Shot(Sample(26,350),"w",30),Verdict.Good,"");
+hud.Publish(Sample(26,350),physical,total,good,350);
+Check(Left()==style.Good && oldFrame.Keys[4].Color == style.Bad,"replace without changing old frame");
+hud.Publish(Sample(27,999),physical,total,good,999);
+Check(Left()==style.Good,"new feedback has independent expiry");
+hud.Publish(Sample(28,1000),physical,total,good,1000);
+Check(Left()==style.Pressed,"held on expiry");
+hud.Publish(Sample(29,1001),default,total,good,1001);
+Check(Left()==style.Background,"released on expiry");
+hud.Publish(Sample(30,105),default,total,result with { Verdict=Verdict.Uncertain },105);
+Check(Left()==style.Uncertain,"uncertain feedback");
+hud.Hide();
+Check(hud.Latest==null,"hide clears snapshot");
+var none = new HudCenter(style with { ShowKeys=false,ShowRate=false,ShowSpeed=false });
+none.Publish(Sample(30,105),default,total,null,105);
+Check(none.Latest!.Frame is { Keys.Count:0, Rate:null, Speed:null },"visibility flags");

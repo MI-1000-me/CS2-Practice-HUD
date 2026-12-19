@@ -16,7 +16,7 @@ public partial class App : Application
     private Icon? icon;
     private bool exiting;
     private readonly CancellationTokenSource stop = new();
-    private readonly Receiver receiver = new();
+    private HudRuntime? hud;
     private Task? listening;
     private readonly DispatcherTimer status = new() { Interval = TimeSpan.FromMilliseconds(200) };
 
@@ -25,6 +25,8 @@ public partial class App : Application
         base.OnStartup(e);
         var panel = new MainWindow();
         MainWindow = panel;
+        hud = new HudRuntime();
+        var receiver = hud.Receiver;
         listening = Task.Run(() => receiver.Run(stop.Token));
         status.Tick += (_, _) =>
         {
@@ -69,6 +71,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         status.Stop();
+        hud?.Dispose();
         stop.Cancel();
         try { listening?.GetAwaiter().GetResult(); }
         catch (OperationCanceledException) { }

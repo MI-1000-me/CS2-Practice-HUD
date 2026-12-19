@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using PracticeHud.Core;
 using PracticeHud.ServerPlugin;
 using PracticeHud.Transport;
 
@@ -63,15 +64,31 @@ using (var invalid = new MemoryStream(new byte[]{0xff,0xff,0xff,0x7f}))
 }
 Assert(receiver.State.Score.Uncertain == 1 && receiver.State.Score.Rate == null, "death retained across map end");
 var burst = new Receiver();
-burst.Apply(Make(Kind.Map) with {Map="training"});
-burst.Apply(Make(Kind.Spawn));
 Packet Moving(Kind k, int tick) => Make(k,tick) with {Grounded=true,X=95,Weapon="test",MaxSpeed=200};
-burst.Apply(Moving(Kind.Sample, 3));
-burst.Apply(Moving(Kind.Shot, 3));
-burst.Apply(Moving(Kind.Shot, 4));
-burst.Apply(Moving(Kind.Sample, 5));
+Packet[] sequence = [map, Make(Kind.Spawn), Moving(Kind.Sample, 3),
+    Moving(Kind.Shot, 3), Moving(Kind.Shot, 4), Moving(Kind.Sample, 5)];
+foreach (var packet in sequence) burst.Apply(packet);
 Assert(burst.State.Score.Bad == 1 && burst.State.Feedback?.Shot.Motion.Tick == 3 &&
     burst.State.Score.Last?.Verdict == PracticeHud.Core.Verdict.Excluded, "two shots without a display read");
+var style = new HudStyle();
+var display = new HudCenter(style);
+var observed = new Receiver();
+foreach (var packet in sequence)
+{
+    observed.Apply(packet);
+    var live = observed.State;
+    if (live.Latest is { } motion)
+        display.Publish(motion, default, live.Score, live.Feedback, packet.Milliseconds);
+}
+var final = observed.State;
+Assert(final.Score == burst.State.Score && final.Feedback == burst.State.Feedback &&
+    display.Latest!.Frame is { Rate: "0.0%", Speed: "95.0 u/s" } frame &&
+    frame.Keys[KeyState.LeftMouse].Color == style.Bad, "display reads do not change burst scoring");
+Assert(final.Fresh(sequence[^1].Milliseconds + 399) && !final.Fresh(sequence[^1].Milliseconds + 400),
+    "sample freshness boundary");
+observed.Apply(Make(Kind.Inactive));
+Assert(!observed.State.Fresh(Environment.TickCount64) && observed.State.Feedback == null &&
+    observed.State.Score == final.Score, "inactive clears feedback but preserves score");
 if (args.Contains("--offline")) return;
 var name = "HudTest." + Guid.NewGuid().ToString("N");
 var peer = Process.GetCurrentProcess().ProcessName;

@@ -49,3 +49,74 @@ Check(session.Practice == PracticeState.Interrupted, "reconnect leaves practice 
 session.StartPractice();
 session.EndLife(LifeEnd.MapEnd);
 Check(session.Map is null && !session.Alive && session.Practice == PracticeState.Idle, "normal map end");
+
+static MotionSample At(int tick, float speed, bool ground = true) =>
+    new(tick, TimeSpan.FromMilliseconds(tick * 16), new(speed, 0, 99), ground);
+static PracticeSession Start()
+{
+    var s = new PracticeSession(1280);
+    s.ConfirmLocalMap("test");
+    s.StartPractice();
+    s.Spawn();
+    return s;
+}
+static void Shoot(PracticeSession s, int tick, float speed, double? limit = 30, bool ground = true)
+    => s.Fire(new Shot(At(tick,speed,ground),"test",limit));
+
+Check(Sample(0,0).Speed == 5 && At(1,0).Speed == 0, "horizontal only");
+var rules = new ScoringRules(true,new Dictionary<string,double> { ["test"] = 40 });
+Check(rules.Limit("weapon_test",200) == 40 && rules.Limit("other",200) == 68 &&
+    new ScoringRules(false).Limit("other",200) == null, "manual or automatic threshold");
+var analysis = Start();
+analysis.Accept(At(1,100));
+analysis.Accept(At(5,10));
+Shoot(analysis,5,10);
+Check(analysis.Score.Last == null,"wait for next sample");
+analysis.Accept(At(6,5));
+Check(analysis.Score.Good == 1 && analysis.Score.Rate == 100,"good");
+Shoot(analysis,21,30);
+analysis.Accept(At(22,40));
+Check(analysis.Score.Bad == 1 && analysis.Score.Rate == 50,"threshold equality and denominator");
+for(int tick=25;tick<=100;tick+=5)
+{
+    Shoot(analysis,tick,80);
+    analysis.Accept(At(tick+1,80));
+}
+Check(analysis.Score.Bad == 1 && analysis.Feedback?.Shot.Motion.Tick == 21 &&
+    analysis.Score.Last?.Verdict == Verdict.Excluded,"spray does not refresh feedback");
+Shoot(analysis,120,50);
+analysis.Accept(At(121,10));
+Check(analysis.Score.Uncertain == 1 && analysis.Score.Rate == 50,"boundary excluded from rate");
+Shoot(analysis,150,0);
+analysis.Accept(At(151,90));
+Check(analysis.Score.Last?.Verdict == Verdict.Excluded,"future movement cannot qualify a shot");
+Shoot(analysis,170,90,null);
+analysis.Accept(At(171,90));
+Check(analysis.Score.Last?.Verdict == Verdict.Excluded,"missing threshold");
+Shoot(analysis,200,90,30,false);
+analysis.Accept(At(201,90,false));
+Shoot(analysis,202,90);
+analysis.Accept(At(203,90));
+Check(analysis.Score.Bad == 1 && analysis.Score.Last?.Verdict == Verdict.Excluded,"air and landing");
+var count = analysis.Records.Count;
+Shoot(analysis,230,100);
+analysis.EndLife(LifeEnd.Death);
+analysis.EndLife(LifeEnd.Death);
+analysis.Spawn();
+analysis.Accept(At(231,100));
+Check(analysis.Records.Count == count+1 && analysis.Score.Uncertain == 2 &&
+    analysis.Feedback == null && analysis.Score.Rate == 50,"death only once, no carryover");
+foreach(var reason in new[]{LifeEnd.MapEnd, LifeEnd.Disconnect})
+{
+    Shoot(analysis,250,100);
+    analysis.EndLife(reason);
+    Check(analysis.Records.Count == count+1 && analysis.Score.Rate == 50,"drop pending on "+reason);
+    analysis.ConfirmLocalMap("test");
+    analysis.StartPractice();
+    analysis.Spawn();
+}
+Shoot(analysis,300,100);
+analysis.StopPractice();
+Shoot(analysis,320,100);
+analysis.Accept(At(321,100));
+Check(analysis.Records.Count == count+1,"manual stop discards pending and pauses scoring");

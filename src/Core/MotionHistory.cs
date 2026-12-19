@@ -3,7 +3,10 @@ using System.Numerics;
 namespace PracticeHud.Core;
 
 // Time is monotonic within one life. The transport chooses its source.
-public readonly record struct MotionSample(long Tick, TimeSpan Time, Vector3 Velocity, bool Grounded);
+public readonly record struct MotionSample(long Tick, TimeSpan Time, Vector3 Velocity, bool Grounded)
+{
+    public double Speed => Math.Sqrt((double)Velocity.X * Velocity.X + (double)Velocity.Y * Velocity.Y);
+}
 
 // Owned by the processing loop. UI code must not read this mutable buffer directly.
 public sealed class MotionHistory
@@ -22,7 +25,7 @@ public sealed class MotionHistory
     public MotionSample? Latest => Count == 0 ? null : At(Count - 1);
 
     // Index zero is always the oldest valid sample.
-    private MotionSample At(int index) => slots[(next + slots.Length - Count + index) % slots.Length];
+    internal MotionSample At(int index) => slots[(next + slots.Length - Count + index) % slots.Length];
 
     public bool TryAppend(MotionSample sample)
     {

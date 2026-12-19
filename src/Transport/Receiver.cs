@@ -6,6 +6,8 @@ namespace PracticeHud.Transport;
 
 public sealed record LiveState(string? Map, bool Alive, MotionSample? Latest, Packet? LastShot)
 {
+    public Score Score { get; init; } = new();
+    public Assessment? Feedback { get; init; }
     public static readonly LiveState Offline = new(null, false, null, null);
 }
 
@@ -18,8 +20,10 @@ public sealed class Receiver
     public volatile string? LastError;
     private readonly string pipeName;
     private readonly string peer;
-    public Receiver() : this(Wire.Name, "cs2") { }
-    internal Receiver(string name, string expectedPeer) => (pipeName, peer) = (name, expectedPeer);
+    private readonly ScoringRules rules;
+    public Receiver(ScoringRules? rules = null) : this(Wire.Name, "cs2", rules) { }
+    internal Receiver(string name, string expectedPeer, ScoringRules? scoring = null)
+        => (pipeName, peer, rules) = (name, expectedPeer, scoring ?? new());
 
     public async Task Run(CancellationToken stop)
     {
@@ -47,7 +51,7 @@ public sealed class Receiver
     private void Reset(LifeEnd reason)
     {
         session.EndLife(reason);
-        state = new(session.Map, false, null, null);
+        state = new(session.Map, false, null, null) { Score = session.Score };
     }
 
     internal async Task Receive(Stream pipe, CancellationToken stop)
@@ -72,6 +76,7 @@ public sealed class Receiver
         {
             case Kind.Map when session.Map == null && !string.IsNullOrWhiteSpace(p.Map) && p.Map.Length <= 256:
                 session.ConfirmLocalMap(p.Map);
+                session.StartPractice();
                 break;
             case Kind.Spawn when session.Map != null:
                 session.Spawn();
@@ -81,7 +86,10 @@ public sealed class Receiver
                     new(p.X, p.Y, p.Z), p.Grounded))) throw new InvalidDataException("Invalid sample");
                 break;
             case Kind.Shot when session.Alive && !string.IsNullOrWhiteSpace(p.Weapon):
-                state = state with { LastShot = p };
+                var motion = new MotionSample(p.Tick, TimeSpan.FromMilliseconds(p.Milliseconds),
+                    new(p.X, p.Y, p.Z), p.Grounded);
+                session.Fire(new Shot(motion, p.Weapon, rules.Limit(p.Weapon, p.MaxSpeed)));
+                state = state with { LastShot = p, Score = session.Score, Feedback = session.Feedback };
                 return;
             case Kind.Death when session.Map != null: Reset(LifeEnd.Death); return;
             case Kind.MapEnd: Reset(LifeEnd.MapEnd); return;
@@ -89,6 +97,7 @@ public sealed class Receiver
             case Kind.Heartbeat when session.Map != null && !session.Alive: return;
             default: throw new InvalidDataException("Invalid transition");
         }
-        state = new(session.Map, session.Alive, session.Latest, state.LastShot);
+        state = new(session.Map, session.Alive, session.Latest, state.LastShot)
+            { Score = session.Score, Feedback = session.Feedback };
     }
 }

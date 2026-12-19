@@ -53,14 +53,25 @@ Assert(receiver.State.Map == "training" && receiver.State.Latest is null &&
 await Replay(Make(Kind.Spawn, 2), Make(Kind.Sample, 2));
 Assert(receiver.State.Latest?.Tick == 2, "respawn");
 await Replay(Make(Kind.MapEnd,3));
-Assert(receiver.State == LiveState.Offline, "map end");
+Assert(receiver.State is {Map:null, Alive:false, Latest:null, Feedback:null}, "map end");
 await Replay(Make(Kind.Map) with {Map="training"}, Make(Kind.Spawn), Make(Kind.Inactive));
-Assert(receiver.State == LiveState.Offline, "loss of local eligibility");
+Assert(receiver.State is {Map:null, Alive:false, Latest:null, Feedback:null}, "loss of local eligibility");
 using (var invalid = new MemoryStream(new byte[]{0xff,0xff,0xff,0x7f}))
 {
     try { await Wire.Read(invalid, 1, default); throw new Exception(); }
     catch (InvalidDataException) { Console.WriteLine("PASS reject excessive frame size"); }
 }
+Assert(receiver.State.Score.Uncertain == 1 && receiver.State.Score.Rate == null, "death retained across map end");
+var burst = new Receiver();
+burst.Apply(Make(Kind.Map) with {Map="training"});
+burst.Apply(Make(Kind.Spawn));
+Packet Moving(Kind k, int tick) => Make(k,tick) with {Grounded=true,X=95,Weapon="test",MaxSpeed=200};
+burst.Apply(Moving(Kind.Sample, 3));
+burst.Apply(Moving(Kind.Shot, 3));
+burst.Apply(Moving(Kind.Shot, 4));
+burst.Apply(Moving(Kind.Sample, 5));
+Assert(burst.State.Score.Bad == 1 && burst.State.Feedback?.Shot.Motion.Tick == 3 &&
+    burst.State.Score.Last?.Verdict == PracticeHud.Core.Verdict.Excluded, "two shots without a display read");
 if (args.Contains("--offline")) return;
 var name = "HudTest." + Guid.NewGuid().ToString("N");
 var peer = Process.GetCurrentProcess().ProcessName;
@@ -90,13 +101,13 @@ try
     await Wait(() => host.State.Map == null,"map end");
     Begin();
     await Wait(() => host.State.Alive,"same map reload");
-    await Wait(() => host.State == LiveState.Offline,"silence timeout");
+    await Wait(() => host.State is {Map:null, Alive:false, Latest:null, Feedback:null},"silence timeout");
     await Wait(() => plugin.Current != null && plugin.Current != link,"reconnect");
     link = plugin.Current!;
     Begin();
     await Wait(() => host.State.Latest != null,"fresh sync");
     link.Send(Make(Kind.Inactive));
-    await Wait(() => host.State == LiveState.Offline,"local confirmation lost");
+    await Wait(() => host.State is {Map:null, Alive:false, Latest:null, Feedback:null},"local confirmation lost");
 }
 finally
 {
@@ -105,4 +116,4 @@ finally
     stop.Cancel();
     try { await Task.WhenAll(send,listen); } catch (OperationCanceledException) { }
 }
-Assert(host.State == LiveState.Offline,"shutdown");
+Assert(host.State is {Map:null, Alive:false, Latest:null, Feedback:null},"shutdown");

@@ -1,3 +1,4 @@
+using System.IO.Pipes;
 using System.Diagnostics;
 using PracticeHud.Core;
 using PracticeHud.ServerPlugin;
@@ -89,6 +90,25 @@ Assert(final.Fresh(sequence[^1].Milliseconds + 399) && !final.Fresh(sequence[^1]
 observed.Apply(Make(Kind.Inactive));
 Assert(!observed.State.Fresh(Environment.TickCount64) && observed.State.Feedback == null &&
     observed.State.Score == final.Score, "inactive clears feedback but preserves score");
+var rendered = display.Latest!.Frame with { SampleMs = Environment.TickCount64 };
+async Task<HudFrame?> RoundTrip(HudFrame? input)
+{
+    using var bytes = new MemoryStream();
+    await WidgetWire.Write(bytes, input, default);
+    bytes.Position = 0;
+    return await WidgetWire.Read(bytes, default);
+}
+Assert(rendered.SameContent(await RoundTrip(rendered)), "widget render-only round trip");
+Assert(await RoundTrip(null) == null && await RoundTrip(rendered with { SampleMs = 0 }) == null,
+    "hide and stale widget messages");
+Assert(rendered.Fresh(rendered.SampleMs+399) && !rendered.Fresh(rendered.SampleMs+400),
+    "widget expiry follows sample time");
+foreach (var invalid in new[] { rendered with { Keys=[new KeyTile("W","#FFFFFF")] },
+    rendered with { Background = "invalid" } })
+{
+    try { await RoundTrip(invalid); throw new Exception(); }
+    catch (InvalidDataException) { Console.WriteLine("PASS reject invalid widget data"); }
+}
 if (args.Contains("--offline")) return;
 var name = "HudTest." + Guid.NewGuid().ToString("N");
 var peer = Process.GetCurrentProcess().ProcessName;
@@ -134,3 +154,34 @@ finally
     try { await Task.WhenAll(send,listen); } catch (OperationCanceledException) { }
 }
 Assert(host.State is {Map:null, Alive:false, Latest:null, Feedback:null},"shutdown");
+
+if (OperatingSystem.IsWindows())
+{
+    var widgetName = "HudWidgetTest." + Guid.NewGuid().ToString("N");
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+    var center = new HudCenter(style);
+    var bridge = new WidgetBridge(center).Serve(timeout.Token, widgetName);
+    try
+    {
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            using var client = new NamedPipeClientStream(".", widgetName, PipeDirection.In, PipeOptions.Asynchronous);
+            await client.ConnectAsync(3000, timeout.Token);
+            Assert(await WidgetWire.Read(client, timeout.Token) == null, "widget starts hidden");
+            long now = Environment.TickCount64;
+            var sample = final.Latest!.Value with { Time = TimeSpan.FromMilliseconds(now) };
+            center.Publish(sample, default, final.Score, null, now);
+            HudFrame? shown;
+            do { shown = await WidgetWire.Read(client, timeout.Token); } while (shown == null);
+            Assert(shown.Speed == "95.0 u/s" && shown.Rate == "0.0%", "widget receives live metrics");
+            center.Hide();
+            while (await WidgetWire.Read(client, timeout.Token) != null) { }
+            Assert(true, "widget receives hide");
+        }
+    }
+    finally
+    {
+        timeout.Cancel();
+        try { await bridge; } catch (OperationCanceledException) { }
+    }
+}

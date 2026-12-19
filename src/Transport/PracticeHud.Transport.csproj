@@ -7,5 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="../Core/PracticeHud.Core.csproj" />
     <InternalsVisibleTo Include="TransportChecks" />
+    <InternalsVisibleTo Include="PracticeHud.Desktop" />
   </ItemGroup>
 </Project>

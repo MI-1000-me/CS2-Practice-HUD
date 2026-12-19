@@ -23,10 +23,6 @@ public sealed record HudStyle
     public Dictionary<string,double> WeaponThresholds { get; init; } = new();
 }
 
-public sealed record KeyTile(string Label, string Color);
-public sealed record HudFrame(long CreatedMs, IReadOnlyList<KeyTile> Keys, string? Speed,
-    string? Rate, double Scale, double Opacity);
-
 public sealed record HudOutput(HudSnapshot Snapshot, HudFrame Frame);
 
 public sealed class HudCenter(HudStyle style)
@@ -40,10 +36,10 @@ public sealed class HudCenter(HudStyle style)
         long age = feedback == null ? -1 : now - (long)feedback.Shot.Motion.Time.TotalMilliseconds;
         Verdict? active = age >= 0 && age < style.FeedbackMs ? feedback?.Verdict : null;
         var snapshot = new HudSnapshot(keys, motion.Speed, score, active);
-        latest = new(snapshot, Render(snapshot, now));
+        latest = new(snapshot, Render(snapshot, (long)motion.Time.TotalMilliseconds));
     }
 
-    private HudFrame Render(HudSnapshot snapshot, long now)
+    private HudFrame Render(HudSnapshot snapshot, long sampleMs)
     {
         var color = snapshot.Feedback switch
         {
@@ -60,8 +56,8 @@ public sealed class HudCenter(HudStyle style)
         }
         string? rate = snapshot.Score.Rate is double percent
             ? percent.ToString("F1", CultureInfo.InvariantCulture) + "%" : "—";
-        return new(now, Array.AsReadOnly(tiles),
+        return new(sampleMs, Array.AsReadOnly(tiles),
             style.ShowSpeed ? snapshot.Speed.ToString("F1", CultureInfo.InvariantCulture) + " u/s" : null,
-            style.ShowRate ? rate : null, style.Scale, style.Opacity);
+            style.ShowRate ? rate : null, style.Scale, style.Opacity, style.Background);
     }
 }

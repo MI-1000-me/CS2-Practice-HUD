@@ -27,7 +27,9 @@ public partial class App : Application
         MainWindow = panel;
         hud = new HudRuntime();
         var receiver = hud.Receiver;
-        listening = Task.Run(() => receiver.Run(stop.Token));
+        var bridge = new WidgetBridge(hud.Center);
+        listening = Task.WhenAll(Task.Run(() => receiver.Run(stop.Token)),
+            Task.Run(() => bridge.Serve(stop.Token)));
         status.Tick += (_, _) =>
         {
             var s = receiver.State;
@@ -59,7 +61,7 @@ public partial class App : Application
             Text = "CS2 Practice HUD", ContextMenuStrip = menu, Icon = icon, Visible = true
         };
         tray.MouseClick += (_, args) => { if (args.Button == Forms.MouseButtons.Left) OpenPanel(); };
-        panel.Show();
+        if (Array.IndexOf(e.Args, "--gamebar-host") < 0) panel.Show();
     }
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)

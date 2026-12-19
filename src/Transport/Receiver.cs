@@ -16,7 +16,8 @@ public sealed record LiveState(string? Map, bool Alive, MotionSample? Latest, Pa
 // One background reader owns all mutable state. Consumers get immutable snapshots only.
 public sealed class Receiver
 {
-    private readonly PracticeSession session = new(1280);
+    private readonly PracticeSession session;
+    public PracticeJournal Journal { get; }
     private volatile LiveState state = LiveState.Offline;
     public LiveState State => state;
     private volatile int peerPid;
@@ -25,9 +26,13 @@ public sealed class Receiver
     private readonly string pipeName;
     private readonly string peer;
     private readonly ScoringRules rules;
-    public Receiver(ScoringRules? rules = null) : this(Wire.Name, "cs2", rules) { }
-    internal Receiver(string name, string expectedPeer, ScoringRules? scoring = null)
-        => (pipeName, peer, rules) = (name, expectedPeer, scoring ?? new());
+    public Receiver(ScoringRules? rules = null, string? historyPath = null) : this(Wire.Name, "cs2", rules, historyPath) { }
+    internal Receiver(string name, string expectedPeer, ScoringRules? scoring = null, string? historyPath = null)
+    {
+        Journal = new(historyPath);
+        session = new(1280, Journal);
+        (pipeName, peer, rules) = (name, expectedPeer, scoring ?? new());
+    }
 
     public async Task Run(CancellationToken stop)
     {
@@ -57,6 +62,7 @@ public sealed class Receiver
     private void Reset(LifeEnd reason)
     {
         session.EndLife(reason);
+        if (reason != LifeEnd.Death) Journal.End();
         state = new(session.Map, false, null, null) { Score = session.Score };
     }
 
@@ -83,6 +89,7 @@ public sealed class Receiver
             case Kind.Map when session.Map == null && !string.IsNullOrWhiteSpace(p.Map) && p.Map.Length <= 256:
                 session.ConfirmLocalMap(p.Map);
                 session.StartPractice();
+                Journal.Begin(p.Map);
                 break;
             case Kind.Spawn when session.Map != null:
                 session.Spawn();

@@ -172,3 +172,38 @@ Check(hud.Latest==null,"hide clears snapshot");
 var none = new HudCenter(style with { ShowKeys=false,ShowRate=false,ShowSpeed=false });
 none.Publish(Sample(30,105),default,total,null,105);
 Check(none.Latest!.Frame is { Keys.Count:0, Rate:null, Speed:null },"visibility flags");
+
+var file = Path.Combine(Path.GetTempPath(), $"practice-{Guid.NewGuid():N}.json");
+try
+{
+    var journal = new PracticeJournal(file);
+    journal.Begin("empty");
+    journal.End();
+    Check(journal.Report.History.Count == 0, "skip empty practice");
+    for (int n = 0; n < 31; n++)
+    {
+        journal.Begin("map" + n);
+        journal.Add(good);
+        journal.End();
+    }
+    journal.Begin("final");
+    for (int n = 0; n < 201; n++) journal.Add(result);
+    var saved = journal.Report.Current!;
+    journal.Add(good);
+    journal.Add(result with { Verdict = Verdict.Excluded });
+    journal.Add(result with { Verdict = Verdict.Uncertain });
+    Check(saved.Shots.Count == 200 && saved.Shots[0].Number == 201 && saved.Bad == 201, "stable bounded snapshot");
+    journal.End();
+    await journal.FlushAsync();
+    var loaded = new PracticeJournal(file).Report.History;
+    Check(loaded.Count == 30 && loaded[^1].Map == "map2" && loaded[0].Map == "final", "30 latest practices survive restart");
+    Check(loaded[0].Rate == 100d / 202 && loaded[0].Shots[0].Number == 204, "full rate independent of retained rows");
+    File.WriteAllText(file,"bad");
+    var damaged = new PracticeJournal(file);
+    damaged.Begin("test");
+    damaged.Add(good);
+    damaged.End();
+    await damaged.FlushAsync();
+    Check(damaged.Warning != null && File.ReadAllText(file) == "bad", "preserve damaged file");
+}
+finally { File.Delete(file); }

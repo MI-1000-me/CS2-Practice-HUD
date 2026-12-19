@@ -54,7 +54,9 @@ Assert(receiver.State.Map == "training" && receiver.State.Latest is null &&
     receiver.State.LastShot is null, "death and heartbeat");
 await Replay(Make(Kind.Spawn, 2), Make(Kind.Sample, 2));
 Assert(receiver.State.Latest?.Tick == 2, "respawn");
+Assert(receiver.Journal.Report.Current is { Uncertain:1, Rate:null }, "keep practice across death");
 await Replay(Make(Kind.MapEnd,3));
+Assert(receiver.Journal.Report is { Current:null, History.Count:1 }, "archive at map end");
 Assert(receiver.State is {Map:null, Alive:false, Latest:null, Feedback:null}, "map end");
 await Replay(Make(Kind.Map) with {Map="training"}, Make(Kind.Spawn), Make(Kind.Inactive));
 Assert(receiver.State is {Map:null, Alive:false, Latest:null, Feedback:null}, "loss of local eligibility");
@@ -88,6 +90,7 @@ Assert(final.Score == burst.State.Score && final.Feedback == burst.State.Feedbac
 Assert(final.Fresh(sequence[^1].Milliseconds + 399) && !final.Fresh(sequence[^1].Milliseconds + 400),
     "sample freshness boundary");
 observed.Apply(Make(Kind.Inactive));
+Assert(observed.Journal.Report.History[0] is { Bad:1, Excluded:1, Rate:0 }, "archive on connection loss");
 Assert(!observed.State.Fresh(Environment.TickCount64) && observed.State.Feedback == null &&
     observed.State.Score == final.Score, "inactive clears feedback but preserves score");
 var rendered = display.Latest!.Frame with { SampleMs = Environment.TickCount64 };

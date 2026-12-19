@@ -24,7 +24,9 @@ internal sealed class HudRuntime : IDisposable
         Center = new(style);
         var limits = new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in style.WeaponThresholds) limits[pair.Key] = pair.Value;
-        Receiver = new(new ScoringRules(style.AutoThreshold, limits));
+        Receiver = new(new ScoringRules(style.AutoThreshold, limits),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "CS2PracticeHud", "practice-v1.json"));
         input = new(Receiver);
         timer.Tick += Refresh;
         timer.Interval = TimeSpan.FromMilliseconds(200);

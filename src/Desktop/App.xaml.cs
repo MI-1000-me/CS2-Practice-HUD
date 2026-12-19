@@ -77,6 +77,7 @@ public partial class App : Application
         stop.Cancel();
         try { listening?.GetAwaiter().GetResult(); }
         catch (OperationCanceledException) { }
+        hud?.Receiver.Journal.FlushAsync().GetAwaiter().GetResult();
         stop.Dispose();
         tray?.Dispose();
         menu?.Dispose();

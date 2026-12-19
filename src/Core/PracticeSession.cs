@@ -11,11 +11,12 @@ public sealed class PracticeSession
     private readonly MotionHistory history;
     private readonly ShotAnalysis analysis;
     private readonly List<Assessment> records = new();
-    public PracticeSession(int capacity)
+    public PracticeSession(int capacity, PracticeJournal? journal = null)
     {
         history = new(capacity);
         analysis = new(history);
-        analysis.Settled += records.Add;
+        if (journal == null) analysis.Settled += records.Add;
+        else analysis.Settled += journal.Add;
     }
     public Score Score => analysis.Score;
     public Assessment? Feedback => analysis.Feedback;

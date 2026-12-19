@@ -15,6 +15,18 @@ dotnet run --project tests/DesktopSmoke -c Release
 
 [更新记录](CHANGELOG.md) · [模块通信与待讨论事项](docs/data-flow.md)
 
+## 新版采集与通信测试
+
+在 Windows 上用 .NET 9 SDK 运行以下检查。最后一条在同一进程中使用独立测试管道，不连接 CS2，也不会启动旧小组件。
+
+```powershell
+dotnet run --project tests/CoreChecks -c Release
+dotnet run --project tests/TransportChecks -c Release -- --offline
+dotnet run --project tests/TransportChecks -c Release
+```
+
+插件需 .NET 10 SDK，在能找到本机 CounterStrikeSharp API 的环境运行 `dotnet build src/ServerPlugin -c Release`。非默认路径用 `-p:CS2ApiDir="实际 API 目录"` 指定。构建不会安装插件。实机部署和联机环境隔离待验证。
+
 ## 目录
 
 - [设计原稿](design/CS2-Practice-HUD-v0.6.1.html) 保持原样。SHA-256 为 62941E81EA2AD08FA2BD0E6AC759A69CC0F1F1F6CED02DC942B4C7FF1052A304。

@@ -1,5 +1,9 @@
-﻿using System;
+using System;
 using System.Drawing;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Threading;
+using PracticeHud.Transport;
 using System.Windows;
 using Forms = System.Windows.Forms;
 
@@ -11,12 +15,25 @@ public partial class App : Application
     private Forms.ContextMenuStrip? menu;
     private Icon? icon;
     private bool exiting;
+    private readonly CancellationTokenSource stop = new();
+    private readonly Receiver receiver = new();
+    private Task? listening;
+    private readonly DispatcherTimer status = new() { Interval = TimeSpan.FromMilliseconds(200) };
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
         var panel = new MainWindow();
         MainWindow = panel;
+        listening = Task.Run(() => receiver.Run(stop.Token));
+        status.Tick += (_, _) =>
+        {
+            var s = receiver.State;
+            panel.GameStatus.Text = s.Map == null ? "CS2 未连接" :
+                s.Latest == null ? "本地练习 · 等待角色" : "本地练习 · 已连接";
+            panel.GameStatus.ToolTip = s.Map;
+        };
+        panel.IsVisibleChanged += (_, _) => status.IsEnabled = panel.IsVisible;
         panel.Closing += (_, args) =>
         {
             if (exiting) return;
@@ -51,6 +68,11 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        status.Stop();
+        stop.Cancel();
+        try { listening?.GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { }
+        stop.Dispose();
         tray?.Dispose();
         menu?.Dispose();
         icon?.Dispose();

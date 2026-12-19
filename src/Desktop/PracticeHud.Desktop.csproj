@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net9.0-windows</TargetFramework>
@@ -10,4 +10,5 @@
     <ApplicationIcon>Resources\PracticeHud.ico</ApplicationIcon>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Transport/PracticeHud.Transport.csproj"/></ItemGroup>
 </Project>

@@ -21,9 +21,20 @@ public partial class MainWindow : Window
     private int selected;
     private bool light;
 
-    internal MainWindow(PracticeHud.Transport.Receiver receiver, string dataDir)
+    internal EnvironmentController Modes { get; }
+    private void ManageEnvironment(object sender,RoutedEventArgs e)
+    {
+        new ModeWindow(Modes) { Owner=this }.ShowDialog();
+    }
+
+    internal MainWindow(PracticeHud.Transport.Receiver receiver, string dataDir,bool isolated)
     {
         InitializeComponent();
+        Modes=new(dataDir,isolated);
+        void ShowMode()=>EnvironmentButton.Content="环境 · "+EnvironmentController.Name(Modes.View.Current.Mode)+"  ›";
+        Modes.Changed+=ShowMode;
+        ShowMode();
+        views[6]=new EnvironmentLog { DataContext=Modes.Entries };
         var home = new Overview();
         var details = new Overview(true);
         views[1] = new WeaponLimits(receiver, System.IO.Path.Combine(dataDir, "weapons-v1.json"));

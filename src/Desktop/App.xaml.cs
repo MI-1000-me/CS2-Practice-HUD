@@ -29,6 +29,7 @@ public partial class App : Application
     private Forms.ContextMenuStrip? menu;
     private Icon? icon;
     private bool exiting;
+    private Action? afterShutdown;
     private readonly CancellationTokenSource stop = new();
     private HudRuntime? hud;
     private Task? listening;
@@ -56,7 +57,18 @@ public partial class App : Application
 
         hud = new HudRuntime(dataDir, testScope);
         var receiver = hud.Receiver;
-        var panel = new MainWindow(receiver, dataDir);
+        var panel = new MainWindow(receiver, dataDir, testScope!=null);
+        panel.Modes.ExitAndLaunch += launch =>
+        {
+            if(exiting) return;
+            if(receiver.Journal.Warning!=null && MessageBox.Show(panel,
+                receiver.Journal.Warning+"\n请确认重要数据已导出，仍要退出并启动吗？","游戏环境",
+                MessageBoxButton.OKCancel,MessageBoxImage.Warning,MessageBoxResult.Cancel)!=MessageBoxResult.OK) return;
+            afterShutdown=launch;
+            exiting=true;
+            instance.BeginExit();
+            Shutdown();
+        };
         MainWindow = panel;
         var bridge = new WidgetBridge(hud.Center);
         var widgetPipe = testScope == null ? null : testScope + ".Widget";
@@ -125,6 +137,16 @@ public partial class App : Application
             icon?.Dispose();
             instance?.Dispose();
             base.OnExit(e);
+        }
+        if(afterShutdown!=null)
+        {
+            try { afterShutdown(); }
+            catch(Exception ex)
+            {
+                if(MainWindow is MainWindow window) window.Modes.Log("退出时复核或 Steam 启动失败。");
+                MessageBox.Show("HUD 已退出，未能确认启动。请重新检测游戏环境。\n"+ex.Message,
+                    "CS2 Practice HUD",MessageBoxButton.OK,MessageBoxImage.Warning);
+            }
         }
     }
 }

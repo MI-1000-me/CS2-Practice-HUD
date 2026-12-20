@@ -4,6 +4,8 @@ using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using PracticeHud.Core;
+using PracticeHud.Desktop.Views;
+using PracticeHud.GameEnvironment;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -87,12 +89,13 @@ class Test
                 update.Invoke(panel,new object[]{journal.Report,null});
                 T Find<T>(string name) => (T)((FrameworkElement)ws.Content).FindName(name);
                 void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                void Capture(string name)
+                void Capture(string name,Window view=null)
                 {
-                    panel.UpdateLayout();
+                    view ??= panel;
+                    view.UpdateLayout();
                     if (Environment.GetEnvironmentVariable("HUD_CAPTURE") is not string dir) return;
-                    var bitmap=new RenderTargetBitmap((int)panel.ActualWidth,(int)panel.ActualHeight,96,96,PixelFormats.Pbgra32);
-                    bitmap.Render(panel);
+                    var bitmap=new RenderTargetBitmap((int)view.ActualWidth,(int)view.ActualHeight,96,96,PixelFormats.Pbgra32);
+                    bitmap.Render(view);
                     var encoder=new PngBitmapEncoder();
                     encoder.Frames.Add(BitmapFrame.Create(bitmap));
                     using var file=System.IO.File.Create(System.IO.Path.Combine(dir,name+".png"));
@@ -100,6 +103,33 @@ class Test
                 }
                 Check(Find<ItemsControl>("Shots").Items.Count==5 && Find<Panel>("Bars").Children.Count==10,"Dashboard history and five practices");
                 Capture("dashboard-test");
+                Check(Element<Button>("EnvironmentButton").Content.ToString().Contains("未知环境"),"isolated mode status");
+                var modeWindow=new ModeWindow(panel.Modes){Owner=panel};
+                modeWindow.Show();
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Check(!modeWindow.Practice.IsEnabled && !modeWindow.Online.IsEnabled && !modeWindow.Launch.IsEnabled,
+                    "missing game disables mutation and launch");
+                var fixture=new ModeView(new(new(@"D:\Steam\steamapps\common\Counter-Strike Global Offensive",
+                    "steam.exe",null),GameMode.Practice,false,true,true,true,true,true),true,false,null);
+                modeWindow.Draw(fixture);
+                Check(modeWindow.Online.IsEnabled && !modeWindow.Practice.IsEnabled && modeWindow.Launch.IsEnabled,
+                    "practice mode actions");
+                Capture("environment-test",modeWindow);
+                modeWindow.Draw(fixture with {Current=fixture.Current with {Running=true}});
+                Check(!modeWindow.Online.IsEnabled && !modeWindow.Launch.IsEnabled,"running game blocks switch");
+                modeWindow.Close();
+                Click(Element<Button>("Theme"));
+                var smallMode=new ModeWindow(panel.Modes){Owner=panel,Width=430,Height=460};
+                smallMode.Show();
+                smallMode.Draw(fixture with {Current=fixture.Current with {Mode=GameMode.Online,Bots=false}});
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Check(smallMode.Practice.IsEnabled && !smallMode.Online.IsEnabled && smallMode.Launch.IsEnabled,"compact online actions");
+                Capture("environment-light-test",smallMode);
+                smallMode.Close();
+                Click((Button)tabs.Children[6]);
+                Check(ws.Content is EnvironmentLog && panel.Modes.Entries.Count>0,"environment log connected");
+                Click((Button)tabs.Children[0]);
+                Click(Element<Button>("Theme"));
                 ItemsControl Rows()=>Find<ItemsControl>("Shots");
                 void Enter(int row)=>Click((Button)Rows().Items[row]);
                 Enter(0);

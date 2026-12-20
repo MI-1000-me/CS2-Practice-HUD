@@ -67,6 +67,8 @@
               <Border Style="{StaticResource Hint}" Background="{DynamicResource Hover}"><TextBlock Text="Ctrl K"/></Border>
             </StackPanel>
           </Button>
+          <Button x:Name="EnvironmentButton" DockPanel.Dock="Right" VerticalAlignment="Center" Padding="8,4"
+                  Margin="4,0,8,0" Click="ManageEnvironment" ToolTip="检测或切换游戏环境" AutomationProperties.Name="游戏环境"/>
           <StackPanel Orientation="Horizontal">
             <Border Width="13" Height="13" CornerRadius="7" Background="{DynamicResource Hover}">
               <Ellipse Fill="{DynamicResource Quiet}" Width="7" Height="7"/>

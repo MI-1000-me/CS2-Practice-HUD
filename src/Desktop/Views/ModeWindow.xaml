@@ -1,0 +1,58 @@
+<Window x:ClassModifier="internal" x:Class="PracticeHud.Desktop.Views.ModeWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="游戏环境" Width="542" Height="542" MinWidth="420" MinHeight="360" ShowInTaskbar="False"
+ WindowStartupLocation="CenterOwner" Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}"
+ FontFamily="Microsoft YaHei UI" FontSize="14" WindowStyle="None" ResizeMode="CanResize">
+ <WindowChrome.WindowChrome><WindowChrome CaptionHeight="48" ResizeBorderThickness="5" CornerRadius="0" GlassFrameThickness="0"/></WindowChrome.WindowChrome>
+ <Window.Resources>
+  <Style x:Key="ModeAction" TargetType="Button" BasedOn="{StaticResource Action}">
+   <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.48"/></Trigger></Style.Triggers>
+  </Style>
+  <Style x:Key="StartAction" TargetType="Button" BasedOn="{StaticResource Primary}">
+   <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.48"/></Trigger></Style.Triggers>
+  </Style>
+  <Style x:Key="Sub" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{DynamicResource Label}"/>
+   <Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+ </Window.Resources>
+ <Border BorderBrush="{DynamicResource Line}" BorderThickness="1">
+  <DockPanel>
+   <DockPanel Background="{DynamicResource Chrome}" Height="48" DockPanel.Dock="Top">
+    <Button DockPanel.Dock="Right" IsCancel="True" WindowChrome.IsHitTestVisibleInChrome="True" Width="48"
+       FontSize="19" Content="×" AutomationProperties.Name="关闭游戏环境" Click="Dismiss"/>
+    <TextBlock Text="游戏环境" Margin="22,0" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+   </DockPanel>
+   <DockPanel Margin="22,12,22,18" DockPanel.Dock="Bottom">
+    <Button x:Name="Launch" DockPanel.Dock="Right" Style="{StaticResource StartAction}" Click="Start" Content="启动 CS2"/>
+    <Button x:Name="Refresh" Style="{StaticResource Action}" HorizontalAlignment="Left" Click="Reload" Content="重新检测"/>
+   </DockPanel>
+   <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="22,16,22,0">
+     <DockPanel>
+      <TextBlock x:Name="ProcessState" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Sub}"/>
+      <TextBlock x:Name="Mode" FontSize="23" FontWeight="SemiBold"/>
+     </DockPanel>
+     <TextBlock x:Name="Location" Margin="0,6,0,10" Style="{StaticResource Sub}"/>
+     <WrapPanel>
+      <Button Style="{StaticResource Action}" Click="Browse" Content="选择目录"/>
+      <Button Margin="8,0,0,0" Padding="10,0" Content="自动查找" Click="AutoLocate"/>
+     </WrapPanel>
+     <Border Margin="0,16" Background="{DynamicResource Intro}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="15,11">
+      <UniformGrid Columns="2" Rows="3">
+       <TextBlock Style="{StaticResource Sub}" Text="Metamod" Margin="0,4"/><TextBlock x:Name="Meta" TextAlignment="Right" Margin="0,4"/>
+       <TextBlock Style="{StaticResource Sub}" Text="CounterStrikeSharp" Margin="0,4"/><TextBlock x:Name="Sharp" TextAlignment="Right" Margin="0,4"/>
+       <TextBlock Style="{StaticResource Sub}" Text="训练插件" Margin="0,4"/><TextBlock x:Name="Plugin" TextAlignment="Right" Margin="0,4"/>
+      </UniformGrid>
+     </Border>
+     <UniformGrid Columns="2">
+      <Button x:Name="Practice" Margin="0,0,5,0" Style="{StaticResource ModeAction}" Click="Switch" Content="本地练习"/>
+      <Button x:Name="Online" Margin="5,0,0,0" Style="{StaticResource ModeAction}" Click="Switch" Content="正常联机"/>
+     </UniformGrid>
+     <TextBlock x:Name="Impact" Style="{StaticResource Sub}" Margin="0,12,0,0"/>
+     <TextBlock x:Name="Notice" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="13"/>
+    </StackPanel>
+   </ScrollViewer>
+  </DockPanel>
+ </Border>
+</Window>

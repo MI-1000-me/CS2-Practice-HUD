@@ -20,8 +20,16 @@ public sealed class Cs2WeaponAccuracyModel(ScoringRules rules) : IWeaponAccuracy
     public AccuracyDecision Evaluate(string weapon, double maximum, WeaponTelemetry? telemetry)
     {
         var name = weapon.StartsWith("weapon_", StringComparison.OrdinalIgnoreCase) ? weapon[7..] : weapon;
-        if (rules.Overrides != null && rules.Overrides.TryGetValue(name, out var manual) &&
-            double.IsFinite(manual) && manual > 0) return new(manual, RatingSource.Manual);
+        if (rules.Overrides is { Count: > 0 } limits)
+        {
+            if (!limits.TryGetValue(name,out var manual) &&
+                !(limits is Dictionary<string,double> d && d.Comparer.Equals(StringComparer.OrdinalIgnoreCase)))
+            {
+                foreach (var pair in limits)
+                    if (name.Equals(pair.Key,StringComparison.OrdinalIgnoreCase)) { manual=pair.Value; break; }
+            }
+            if (double.IsFinite(manual) && manual > 0) return new(manual, RatingSource.Manual);
+        }
         maximum = telemetry?.MaxSpeed ?? maximum;
         if (rules.Automatic && double.IsFinite(maximum) && maximum > 0 && rules.ReferencePercent is > 0 and <= 100)
             return new(maximum * rules.ReferencePercent / 100, RatingSource.Reference);

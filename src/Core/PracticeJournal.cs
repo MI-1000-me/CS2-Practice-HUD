@@ -40,6 +40,8 @@ public sealed class PracticeJournal
             var disk = new PracticeStore(path);
             report = new(null, disk.Load());
             store = disk;
+            if (disk.Skipped > 0)
+                warning = $"有 {disk.Skipped} 场明细缺失或损坏，已跳过并保留原文件。其他场次可正常保存。";
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -94,6 +96,10 @@ public sealed class PracticeJournal
             {
                 store.Save(history);
                 warning = null;
+            }
+            catch (HistoryConflictException)
+            {
+                warning = "历史索引已被其他程序修改，未覆盖。请导出本次练习并重启宿主。";
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {

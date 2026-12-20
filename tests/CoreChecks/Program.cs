@@ -313,3 +313,102 @@ separate.Begin("rates",0);
 separate.Add(good with { Shot=good.Shot with { Source=RatingSource.Verified } });
 separate.Add(result);
 Check(separate.Report.Current is { VerifiedRate:100, Rate:0, Total:2 }, "verified and reference rates stay separate");
+
+// ST-01: lose one run at a time, keep every unaffected file and continue saving.
+foreach (var damage in new[] { "missing", "invalid-json", "invalid-row" })
+{
+    var path = Path.Combine(Path.GetTempPath(), $"archive-{Guid.NewGuid():N}.json");
+    try
+    {
+        var seed = new PracticeJournal(path);
+        foreach (var name in new[] { "before","broken","after" })
+        {
+            seed.Begin(name);
+            seed.Add(good);
+            seed.End();
+        }
+        await seed.FlushAsync();
+        var badId = seed.Report.History[1].Id;
+        var badFile = Path.Combine(Path.ChangeExtension(path,"runs"), $"{badId:N}.json");
+        var corrupt = damage switch {
+            "missing" => null, "invalid-json" => "{",
+            _ => System.Text.Json.JsonSerializer.Serialize(new[]{seed.Report.History[1].Shots[0] with { Speed=-1 }})
+        };
+        if (corrupt == null) File.Delete(badFile); else File.WriteAllText(badFile,corrupt);
+        var restored = new PracticeJournal(path);
+        Check(restored.Warning != null && restored.Report.History.Select(x=>x.Map).SequenceEqual(["after","before"]),
+            "isolate "+damage);
+        restored.Begin("new");
+        restored.Add(good);
+        restored.End();
+        await restored.FlushAsync();
+        var reopened = new PracticeJournal(path);
+        Check(reopened.Report.History.Select(x=>x.Map).SequenceEqual(["new","after","before"]) &&
+            (corrupt == null ? !File.Exists(badFile) : File.ReadAllText(badFile)==corrupt),
+            "continue after "+damage+" without touching original");
+    }
+    finally { RemoveStore(path); }
+}
+
+var conflictPath=Path.Combine(Path.GetTempPath(), $"conflict-{Guid.NewGuid():N}.json");
+try
+{
+    var stale=new PracticeJournal(conflictPath);
+    var owner=new PracticeJournal(conflictPath);
+    owner.Begin("newer"); owner.Add(good); owner.End();
+    await owner.FlushAsync();
+    stale.Begin("older"); stale.Add(good); stale.End();
+    await stale.FlushAsync();
+    Check(stale.Warning != null && new PracticeJournal(conflictPath).Report.History.Single().Map=="newer",
+        "stale writer cannot replace newer index");
+}
+finally { RemoveStore(conflictPath); }
+
+var settingsPath=Path.Combine(Path.GetTempPath(), $"defaults-{Guid.NewGuid():N}.json");
+try
+{
+    WeaponSettings.Save(settingsPath,new());
+    var defaults=WeaponSettings.Load(settingsPath,new(false));
+    Check(defaults.Overrides is { Count:0 } && defaults.Limit("ak47",200)==68, "default rules round trip");
+    var direct=new ScoringRules(true,new Dictionary<string,double>{{"AK47",55}});
+    Check(direct.Limit("weapon_ak47",200)==55, "case insensitive in-memory override");
+    foreach (string invalid in new[]{"""{"Overrides":{"ak47":-1}}""","""{"Overrides":{"ak47":1,"AK47":2}}""",
+        """{"Overrides":{},"ReferencePercent":101}""","""{"Policy":{"LookbackMs":0}}"""})
+    {
+        File.WriteAllText(settingsPath,invalid);
+        try { WeaponSettings.Load(settingsPath,new()); throw new Exception("accepted invalid rules"); }
+        catch (System.Text.Json.JsonException) { Check(true,"reject invalid weapon settings"); }
+    }
+}
+finally { File.Delete(settingsPath); }
+
+// ST-10: deterministic simulated long run, including persistence and full streaming export.
+var loadPath=Path.Combine(Path.GetTempPath(), $"endurance-{Guid.NewGuid():N}.json");
+try
+{
+    const int shotCount=30000;
+    var watch=System.Diagnostics.Stopwatch.StartNew();
+    long initial=GC.GetTotalMemory(true);
+    var longRun=new PracticeJournal(loadPath);
+    long start=(long)good.Shot.Motion.Time.TotalMilliseconds;
+    longRun.Begin("endurance",start);
+    for(int i=0;i<shotCount;i++)
+    {
+        var sample=good.Shot.Motion with { Tick=i, Time=TimeSpan.FromMilliseconds(start+300L*i) };
+        longRun.Add(good with { Shot=good.Shot with { Motion=sample } });
+    }
+    var active=longRun.Report.Current!;
+    long retained=GC.GetTotalMemory(true)-initial;
+    Check(active.Total==shotCount && active.Shots[0].Group==shotCount && active.Shots[^1].Number==1,
+        "30k shots maintain sequence");
+    longRun.End(now:start+300L*shotCount);
+    await longRun.FlushAsync();
+    var archive=new PracticeJournal(loadPath).Report.History.Single();
+    Check(archive.Shots.Count==shotCount && archive.Shots[0].ElapsedMs==300L*(shotCount-1) && archive.Good==shotCount,
+        "30k shots survive restart");
+    var exportPath=Path.Combine(Path.ChangeExtension(loadPath,"runs"),"stress.csv");
+    using(var writer=new StreamWriter(exportPath)) PracticeCsv.Write(writer,[archive]);
+    Check(File.ReadLines(exportPath).Count()==shotCount+1,"30k shots export completely");
+    Console.WriteLine($"ST-10 {watch.ElapsedMilliseconds}ms, managed heap delta at 30k shots {retained} bytes");
+}
+finally { RemoveStore(loadPath); }

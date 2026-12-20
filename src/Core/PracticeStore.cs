@@ -9,6 +9,14 @@ internal sealed class PracticeStore(string legacy)
     private string Index => Path.Combine(directory, "index.json");
     private string FileFor(Guid id) => Path.Combine(directory, id.ToString("N") + ".json");
     private Guid[] committed = [];
+    private byte[]? baseline;
+    public int Skipped { get; private set; }
+
+    private byte[]? ReadIndex()
+    {
+        try { return File.ReadAllBytes(Index); }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return null; }
+    }
 
     private static T Read<T>(string path) where T : class
     {
@@ -18,27 +26,40 @@ internal sealed class PracticeStore(string legacy)
 
     public PracticeRun[] Load()
     {
-        bool indexed = File.Exists(Index);
+        baseline = ReadIndex();
+        bool indexed = baseline != null;
         if (!indexed && !File.Exists(legacy)) return [];
-        var runs = Read<PracticeRun[]>(indexed ? Index : legacy);
-        if (runs.Length > 30 || runs.Any(r => r == null || r.Id == Guid.Empty || string.IsNullOrWhiteSpace(r.Map)
-            || r.Good < 0 || r.Bad < 0 || r.Uncertain < 0 || r.Excluded < 0 || r.VerifiedGood < 0 || r.VerifiedBad < 0 || r.Total <= 0
-            || r.Shots == null || !Enum.IsDefined(r.Status)) || runs.Select(r=>r.Id).Distinct().Count()!=runs.Length)
-            throw new JsonException();
-        for (int i=0; i<runs.Length; i++)
+        var runs = baseline == null ? Read<PracticeRun[]>(legacy) :
+            JsonSerializer.Deserialize<PracticeRun[]>(baseline) ?? throw new JsonException();
+        if (runs.Length > 30) throw new JsonException();
+        var valid = new List<PracticeRun>();
+        var ids = new HashSet<Guid>();
+        foreach (var run in runs)
         {
-            var run = runs[i];
-            var rows = indexed ? Read<ShotRow[]>(FileFor(run.Id)) : run.Shots;
-            if (rows == null || rows.Count == 0 || rows.Count > run.Total ||
-                (run.Status != RunEnd.Legacy && rows.Count != run.Total) ||
-                rows.Any(s => s == null || s.Weapon == null || s.Reason == null || s.Group < 0 || s.ElapsedMs < 0 ||
-                    !Enum.IsDefined(s.Source) || !Enum.IsDefined(s.Verdict)))
-                throw new JsonException();
-            runs[i] = run with { Shots = rows };
+            try
+            {
+                if (run == null || run.Id == Guid.Empty || string.IsNullOrWhiteSpace(run.Map) ||
+                    run.Good < 0 || run.Bad < 0 || run.Uncertain < 0 || run.Excluded < 0 ||
+                    run.VerifiedGood < 0 || run.VerifiedBad < 0 || run.Total <= 0 || run.DurationMs < 0 ||
+                    !Enum.IsDefined(run.Status) || !ids.Add(run.Id)) throw new JsonException();
+                var rows = indexed ? Read<ShotRow[]>(FileFor(run.Id)) : run.Shots;
+                if (rows == null || rows.Count == 0 || rows.Count > run.Total ||
+                    (run.Status != RunEnd.Legacy && rows.Count != run.Total) ||
+                    rows.Any(s => s == null || s.Weapon == null || s.Reason == null || s.Speed < 0 ||
+                        s.Group < 0 || s.ElapsedMs < 0 || !Enum.IsDefined(s.Source) || !Enum.IsDefined(s.Verdict)))
+                    throw new JsonException();
+                valid.Add(run with { Shots = rows });
+            }
+            // Only isolate known bad data. Never prune a run on a transient sharing/permission error.
+            catch (Exception ex) when (indexed && ex is JsonException or FileNotFoundException)
+            {
+                Skipped++;
+            }
         }
-        if (indexed) committed = runs.Select(r=>r.Id).ToArray();
-        else Save(runs);
-        return runs;
+        var history = valid.ToArray();
+        if (indexed) committed = history.Select(r=>r.Id).ToArray();
+        else Save(history);
+        return history;
     }
 
     private static void Write<T>(string path, T value)
@@ -50,11 +71,26 @@ internal sealed class PracticeStore(string legacy)
     public void Save(PracticeRun[] history)
     {
         Directory.CreateDirectory(directory);
+        // Compare under a separate lease because the index itself is atomically replaced.
+        using var lease = File.Open(Index + ".lock", FileMode.OpenOrCreate, FileAccess.Write, FileShare.None);
+        var current = ReadIndex();
+        if (baseline == null ? current != null : current == null || !baseline.AsSpan().SequenceEqual(current))
+            throw new HistoryConflictException();
+        if (Skipped > 0 && baseline != null)
+        {
+            File.WriteAllBytes(Path.Combine(directory, $"index-{Guid.NewGuid():N}.bak"), baseline);
+            Skipped = 0;
+        }
         foreach (var run in history)
             if (!committed.Contains(run.Id)) Write(FileFor(run.Id),run.Shots);
-        Write(Index,history.Select(r=>r with { Shots=[] }).ToArray());
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(history.Select(r=>r with { Shots=[] }).ToArray());
+        File.WriteAllBytes(Index + ".tmp", bytes);
+        File.Move(Index + ".tmp", Index, true);
+        baseline = bytes;
         var previous = committed;
         committed = history.Select(r=>r.Id).ToArray();
         foreach (var id in previous.Except(committed)) File.Delete(FileFor(id));
     }
 }
+
+internal sealed class HistoryConflictException : IOException;

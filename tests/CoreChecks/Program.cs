@@ -412,3 +412,9 @@ try
     Console.WriteLine($"ST-10 {watch.ElapsedMilliseconds}ms, managed heap delta at 30k shots {retained} bytes");
 }
 finally { RemoveStore(loadPath); }
+var clicks=new ShootingGroups();
+clicks.Match("ak",100);
+clicks.Mouse(true,100);
+clicks.Mouse(false,100);
+Check(clicks.Match("ak",101)==(2,true) && clicks.Match("ak",102)==(2,true),
+    "edge arriving in same millisecond breaks inference exactly once");

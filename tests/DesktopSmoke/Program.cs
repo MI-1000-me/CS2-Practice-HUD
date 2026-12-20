@@ -124,6 +124,32 @@ class Test
                 Click((Button)tabs.Children[0]);
                 Click(Find<Button>("Details"));
                 Check(Rows().Items.Count==11,"List includes active run");
+                void MoreShots(int start,int end,bool hold)
+                {
+                    if (hold) journal.Groups.Mouse(true,start*400L);
+                    for(int k=start;k<end;k++)
+                    {
+                        var sample=new MotionSample(k,TimeSpan.FromMilliseconds(k*400L),new(20,0,0),true);
+                        journal.Add(new Assessment(new Shot(sample,"ak47",73),Verdict.Good,"已停稳"));
+                    }
+                    update.Invoke(panel,new object[]{journal.Report,null});
+                }
+                MoreShots(0,13,false);
+                Enter(0);
+                Click(Find<Button>("Next"));
+                MoreShots(13,14,false);
+                Check(Rows().Items.Count==1,"group page stable during live shots");
+                Click(Find<Button>("Previous"));
+                MoreShots(14,27,true);
+                Enter(0);
+                Click(Find<Button>("Next"));
+                MoreShots(27,28,false);
+                Check(Rows().Items.Count==1,"shot page stable during live burst");
+                Click(Find<Button>("Previous"));
+                Click(Find<Button>("Next"));
+                Check(Rows().Items.Count==2,"first page refreshes pinned rows");
+                Click(Find<Button>("Back"));
+                Click(Find<Button>("Back"));
                 var oldRun=journal.Report.History[0] with { Status=RunEnd.Legacy, Good=300,
                     Shots=[new ShotRow(300,"ak47",10,70,Verdict.Good,"已停稳")] };
                 update.Invoke(panel,new object[]{new PracticeReport(null,[oldRun]),null});

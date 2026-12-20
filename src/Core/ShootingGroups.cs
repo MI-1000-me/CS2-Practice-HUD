@@ -3,8 +3,8 @@ namespace PracticeHud.Core;
 // Input events and shot callbacks share the local monotonic clock. Keep no input log on disk.
 public sealed class ShootingGroups
 {
-    private readonly Queue<(long Time, long Press)> edges = new();
-    private long serial, lastPress, lastShot = -1;
+    private readonly Queue<(long Time, long Serial, bool Down)> edges = new();
+    private long serial, lastEdge, lastPress, lastShot = -1;
     private int group;
     private string? weapon;
 
@@ -12,7 +12,7 @@ public sealed class ShootingGroups
     {
         lock (edges)
         {
-            edges.Enqueue((time, down ? ++serial : 0));
+            edges.Enqueue((time, ++serial, down));
             while (edges.Count > 128) edges.Dequeue();
         }
     }
@@ -23,7 +23,7 @@ public sealed class ShootingGroups
         {
             edges.Clear();
             lastShot = -1;
-            lastPress = 0;
+            lastPress = lastEdge = 0;
             weapon = null;
             if (newRun) group = 0;
         }
@@ -34,17 +34,19 @@ public sealed class ShootingGroups
         lock (edges)
         {
             long press = 0;
-            bool changed = false;
+            // More than one edge may share a Windows message timestamp.
+            long observed = 0;
             foreach (var edge in edges)
             {
                 if (edge.Time > time) break;
-                changed |= edge.Time > lastShot;
-                press = edge.Press;
+                observed = edge.Serial;
+                press = edge.Down ? edge.Serial : 0;
             }
             // Only infer nearby shots when no intervening button transition was observed.
             bool same = lastShot >= 0 && name == weapon && time >= lastShot &&
-                (press != 0 ? press == lastPress : !changed && lastPress == 0 && time - lastShot < 250);
+                (press != 0 ? press == lastPress : observed == lastEdge && lastPress == 0 && time - lastShot < 250);
             if (!same) group++;
+            lastEdge = observed;
             lastPress = press;
             lastShot = time;
             weapon = name;

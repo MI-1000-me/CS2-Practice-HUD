@@ -89,6 +89,7 @@ public partial class Overview : UserControl
 
     private int page, groupPage;
     private int? group;
+    private PracticeRun? pinned;
     private const int PageSize = 12;
     private int Index => Math.Max(0,Array.FindIndex(runs, r => r.Id == selected));
 
@@ -155,6 +156,12 @@ public partial class Overview : UserControl
         Cells(ColumnLabels,list ? ["地图","开始时间","时长","发数","急停率","状态"] :
             groups ? ["组号","武器","发数","首枪速度","首枪判定","分组依据"] :
             ["枪次","相对时间","速度","分界","判定","来源 / 原因"],true);
+        // Older pages use the shared immutable snapshot. New shots update totals and exports
+        // immediately, but cannot push the row being read to another page.
+        if (list || page == 0 && (groups || groupPage == 0)) pinned = null;
+        else pinned ??= run;
+        var displayed = pinned ?? run;
+        if (pinned != null && pinned.Total != run!.Total) RowHint.Text = "有新记录，回首页刷新明细";
         int size = detail ? PageSize : 5;
         int skip = page*size;
         bool more = false;
@@ -168,7 +175,7 @@ public partial class Overview : UserControl
         }
         else if (groups)
         {
-            var rows = run!.Shots;
+            var rows = displayed!.Shots;
             // Newest first. Only scan through the end of the requested page.
             for (int i=0; i<rows.Count;)
             {
@@ -186,7 +193,7 @@ public partial class Overview : UserControl
         }
         else
         {
-            foreach (var s in run!.Shots.SkipWhile(s=>s.Group!=group).TakeWhile(s=>s.Group==group).Skip(skip).Take(size+1))
+            foreach (var s in displayed!.Shots.SkipWhile(s=>s.Group!=group).TakeWhile(s=>s.Group==group).Skip(skip).Take(size+1))
             {
                 if (Shots.Items.Count == size) { more=true; break; }
                 Row([$"#{s.Number}",Clock(s.ElapsedMs,true),s.Speed.ToString("F1"),s.Limit?.ToString("F1") ?? "—",
@@ -224,7 +231,7 @@ public partial class Overview : UserControl
         finally { Exports.IsEnabled = true; }
     }
 
-    internal void Open(Guid? id) { selected=id; group=null; ExportStatus.Text=""; Move(0); }
+    internal void Open(Guid? id) { selected=id; group=null; pinned=null; ExportStatus.Text=""; Move(0); }
     private void ShowDetails(object sender, RoutedEventArgs e) => Navigate?.Invoke(null);
     private void PreviousPage(object sender, RoutedEventArgs e) => Move(page-1);
     private void NextPage(object sender, RoutedEventArgs e) => Move(page+1);

@@ -2,6 +2,8 @@
 
 以 2026 年 12 月 15 日提供的 **v0.6.1 HTML** 为当前视觉基准。版本号仅指设计稿。用浏览器打开 [可编辑入口](src/ui/index.html)，无需启动游戏、联网或安装工具链。
 
+[桌面界面图集 · 69 张截图与两场测试记录](docs/ui-gallery/README.md)
+
 ## Windows 桌面应用
 
 安装 .NET 9 SDK 后，在仓库根目录运行以下命令。无需安装 CS2 或 Visual Studio。

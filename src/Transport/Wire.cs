@@ -11,13 +11,13 @@ public enum Kind { Map, Spawn, Sample, Shot, Death, MapEnd, Inactive, Heartbeat 
 
 public sealed record Packet(Kind Kind, int Tick, long Milliseconds,
     string? Map = null, float X = 0, float Y = 0, float Z = 0, bool Grounded = false,
-    string? Weapon = null, float MaxSpeed = 0);
+    string? Weapon = null, float MaxSpeed = 0, PracticeHud.Core.WeaponTelemetry? Telemetry = null);
 
 internal sealed record Frame(int Version, long Sequence, Packet Payload);
 
 internal static class Wire
 {
-    public const string Name = "CS2PracticeHud.v2";
+    public const string Name = "CS2PracticeHud.v3";
     private const int Limit = 4096;
 
     [DllImport("kernel32.dll")]
@@ -47,7 +47,7 @@ internal static class Wire
 
     public static async Task Write(Stream stream, long sequence, Packet packet, CancellationToken token)
     {
-        var json = JsonSerializer.SerializeToUtf8Bytes(new Frame(2, sequence, packet));
+        var json = JsonSerializer.SerializeToUtf8Bytes(new Frame(3, sequence, packet));
         if (json.Length > Limit) throw new InvalidDataException();
         var bytes = new byte[4 + json.Length];
         BinaryPrimitives.WriteInt32LittleEndian(bytes, json.Length);
@@ -64,7 +64,7 @@ internal static class Wire
         var bytes = new byte[size];
         await stream.ReadExactlyAsync(bytes, token);
         var frame = JsonSerializer.Deserialize<Frame>(bytes);
-        if (frame is not { Version: 2, Payload: not null } || frame.Sequence != sequence)
+        if (frame is not { Version: 3, Payload: not null } || frame.Sequence != sequence)
             throw new InvalidDataException();
         return frame.Payload;
     }

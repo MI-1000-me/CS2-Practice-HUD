@@ -4,10 +4,12 @@
   <StackPanel DockPanel.Dock="Top">
    <TextBlock FontWeight="SemiBold" FontSize="24" Text="急停速度分界"/>
    <TextBlock Margin="0,8,0,12" Foreground="{DynamicResource Label}" TextWrapping="Wrap" Text="手动填写速度上限（u/s），留空或填 0 恢复默认。水平速度必须低于分界才可能合格。手动值对该武器的所有模式生效。"/>
-   <CheckBox x:Name="Auto" Foreground="{DynamicResource Ink}" Margin="0,0,0,10">
-    <TextBlock TextWrapping="Wrap" Text="未设上限时，使用当前武器模式最大移速的 34% 作为训练参考"/>
-   </CheckBox>
-   <TextBlock Foreground="{DynamicResource Label}" TextWrapping="Wrap" Margin="0,0,0,16" Text="关闭自动分界后，未设置的武器不计分。训练分界不代表游戏的实际散布。"/>
+   <WrapPanel Margin="0,0,0,8">
+    <CheckBox x:Name="Auto" VerticalAlignment="Center" Foreground="{DynamicResource Ink}" Content="自动训练分界 · 武器最大移速 ×"/>
+    <TextBox x:Name="Percent" Width="62" Padding="5,2" Margin="8,0,4,0" Foreground="{DynamicResource Ink}" Background="{DynamicResource Intro}" BorderBrush="{DynamicResource Line}" CaretBrush="{DynamicResource Ink}" AutomationProperties.Name="训练参考百分比"/>
+    <TextBlock VerticalAlignment="Center" Text="%"/>
+   </WrapPanel>
+   <TextBlock Foreground="{DynamicResource Label}" TextWrapping="Wrap" Margin="0,0,0,16" Text="关闭自动分界后，未设置的武器标为不确定。训练分界不代表游戏的实际散布。"/>
   </StackPanel>
   <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
    <Button x:Name="SaveButton" Style="{StaticResource Primary}" Content="保存设置" Click="Save"/>

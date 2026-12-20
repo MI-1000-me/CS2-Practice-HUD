@@ -2,7 +2,7 @@ namespace PracticeHud.Core;
 
 public enum Verdict { Good, Bad, Uncertain, Excluded }
 public sealed record Shot(MotionSample Motion, string Weapon, double? Limit,
-    RatingSource Source = RatingSource.Reference, AnalysisPolicy? Policy = null)
+    RatingSource Source = RatingSource.Reference, AnalysisPolicy? Policy = null, WeaponTelemetry? Telemetry = null)
 {
     public MovementFacts? Movement { get; init; }
 }

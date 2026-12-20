@@ -22,6 +22,16 @@ Assert(PracticeAddress.IsLoopback("loopback:123",out _) &&
     !PracticeAddress.IsLoopback("0.0.0.0",out _) &&
     !PracticeAddress.IsLoopback(null,out _), "local address filter");
 var map = Make(Kind.Map) with { Map = "test" };
+var telemetry = new WeaponTelemetry(1,100,0.1f,0.002f,0.001f,0.15f,0.5f,0.1f,0.09f,1);
+using (var bytes = new MemoryStream())
+{
+    var shot = Make(Kind.Shot) with { Weapon="awp", MaxSpeed=100, Telemetry=telemetry };
+    await Wire.Write(bytes,1,shot,default);
+    bytes.Position=0;
+    Assert(await Wire.Read(bytes,1,default)==shot,"shot telemetry round trip");
+}
+Assert(new Cs2WeaponAccuracyModel(new()).Evaluate("awp",200,telemetry) ==
+    new AccuracyDecision(34,RatingSource.Reference), "mode telemetry uses reference only");
 var receiver = new Receiver();
 try { receiver.Apply(Make(Kind.Sample)); throw new Exception(); }
 catch (InvalidDataException) { Console.WriteLine("PASS reject sample before sync"); }

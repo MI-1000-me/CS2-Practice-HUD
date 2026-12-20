@@ -12,6 +12,7 @@
       <HintPath>$(CS2ApiDir)\CounterStrikeSharp.API.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Compile Include="../Core/WeaponTelemetry.cs" Link="WeaponTelemetry.cs"/>
     <Compile Include="../Transport/Wire.cs" Link="Wire.cs" />
   </ItemGroup>
 </Project>

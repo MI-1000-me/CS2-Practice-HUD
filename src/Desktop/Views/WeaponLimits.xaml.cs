@@ -27,6 +27,7 @@ public partial class WeaponLimits : UserControl
         {
             Status.Text = "无法读取分界文件，已使用原配置。保存将替换该文件。";
         }
+        Percent.Text = receiver.Rules.ReferencePercent.ToString(CultureInfo.InvariantCulture);
         Auto.IsChecked = receiver.Rules.Automatic;
         AddGroup(Pistols, "手枪", ["glock","usp_silencer","hkp2000","elite","p250",
             "tec9","fiveseven","cz75a","deagle","revolver"]);
@@ -100,7 +101,15 @@ public partial class WeaponLimits : UserControl
             }
             if (value > 0) limits[key]=value;
         }
-        var rules = new ScoringRules(Auto.IsChecked == true, limits);
+        if (!double.TryParse(Percent.Text.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture,
+            out var percent) || !double.IsFinite(percent) || percent is <= 0 or > 100)
+        {
+            Status.Text = "训练参考百分比须大于 0 且不超过 100。";
+            Percent.Focus();
+            return;
+        }
+        var rules = receiver.Rules with { Automatic=Auto.IsChecked == true, Overrides=limits,
+            ReferencePercent=percent, Policy=receiver.Rules.Policy ?? new AnalysisPolicy() };
         try
         {
             WeaponSettings.Save(path,rules);

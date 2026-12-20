@@ -7,8 +7,8 @@ namespace PracticeHud.ServerPlugin;
 
 public sealed class PracticeHudPlugin : BasePlugin
 {
-    public override string ModuleName => "CS2 Practice HUD telemetry v2";
-    public override string ModuleVersion => "0.2.0";
+    public override string ModuleName => "CS2 Practice HUD telemetry v3";
+    public override string ModuleVersion => "0.3.0";
     public override string ModuleAuthor => "CS2 Practice HUD";
     private readonly Publisher publisher = new();
     private readonly CancellationTokenSource stop = new();
@@ -149,11 +149,18 @@ public sealed class PracticeHudPlugin : BasePlugin
             CSWeaponType.WEAPONTYPE_SHOTGUN or CSWeaponType.WEAPONTYPE_SNIPER_RIFLE or
             CSWeaponType.WEAPONTYPE_MACHINEGUN)) return HookResult.Continue;
         var mode = (int)item.WeaponMode;
-        var speeds = data.MaxSpeed.Values;
-        var maximum = (uint)mode < (uint)speeds.Length ? speeds[mode] : 0;
+        static float? Valid(float value) => float.IsFinite(value) && value >= 0 ? value : null;
+        float? ReadMode(ReadOnlySpan<float> values) =>
+            (uint)mode < (uint)values.Length ? Valid(values[mode]) : null;
+        var maximum = ReadMode(data.MaxSpeed.Values) ?? 0;
+        var telemetry = new PracticeHud.Core.WeaponTelemetry(mode, maximum,
+            ReadMode(data.InaccuracyMove.Values), ReadMode(data.InaccuracyStand.Values),
+            ReadMode(data.InaccuracyCrouch.Values), ReadMode(data.CycleTime.Values),
+            Valid(item.AccuracyPenalty), Valid(data.RecoveryTimeStand),
+            Valid(data.RecoveryTimeCrouch), Valid(item.FlRecoilIndex));
         link.Send(new Packet(Kind.Shot, Server.TickCount, Environment.TickCount64,
             X:v.X, Y:v.Y, Z:v.Z, Grounded:Grounded(pawn), Weapon:e.Weapon,
-            MaxSpeed:float.IsFinite(maximum) && maximum > 0 ? maximum : 0));
+            MaxSpeed:maximum, Telemetry:telemetry));
         return HookResult.Continue;
     }
 }

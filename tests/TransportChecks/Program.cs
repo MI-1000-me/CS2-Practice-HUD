@@ -180,6 +180,7 @@ using(var guard=new CancellationTokenSource(3000))
     { Assert(ex is IOException { Message:"Pipe write timed out" } && !guard.IsCancellationRequested, "blocked writer terminates before external watchdog"); }
 }
 
+await LogChecks.Run(Assert);
 if (args.Contains("--offline")) return;
 var name = "HudTest." + Guid.NewGuid().ToString("N");
 var peer = Process.GetCurrentProcess().ProcessName;

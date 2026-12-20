@@ -115,6 +115,9 @@ class Test
                 Check(modeWindow.Online.IsEnabled && !modeWindow.Practice.IsEnabled && modeWindow.Launch.IsEnabled,
                     "practice mode actions");
                 Capture("environment-test",modeWindow);
+                modeWindow.Draw(fixture with { Current=fixture.Current with { HudInstalled=false } });
+                Check(!modeWindow.Launch.IsEnabled && modeWindow.Online.IsEnabled,
+                    "missing practice plugin allows switch back but not practice launch");
                 modeWindow.Draw(fixture with {Current=fixture.Current with {Running=true}});
                 Check(!modeWindow.Online.IsEnabled && !modeWindow.Launch.IsEnabled,"running game blocks switch");
                 modeWindow.Close();

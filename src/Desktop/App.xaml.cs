@@ -143,7 +143,7 @@ public partial class App : Application
             try { afterShutdown(); }
             catch(Exception ex)
             {
-                if(MainWindow is MainWindow window) window.Modes.Log("退出时复核或 Steam 启动失败。");
+
                 MessageBox.Show("HUD 已退出，未能确认启动。请重新检测游戏环境。\n"+ex.Message,
                     "CS2 Practice HUD",MessageBoxButton.OK,MessageBoxImage.Warning);
             }

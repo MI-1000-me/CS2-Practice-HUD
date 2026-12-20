@@ -94,7 +94,15 @@ internal sealed class EnvironmentController
         {
             if(service.Inspect(manual)!=before) throw new InvalidOperationException("环境已变化，请重新检测。");
             Log("准备退出宿主，复核后请求 Steam 启动联机配置。");
-            ExitAndLaunch?.Invoke(()=>launcher.Launch(before));
+            ExitAndLaunch?.Invoke(()=>
+            {
+                try { launcher.Launch(before); }
+                catch (Exception)
+                {
+                    Log("退出时复核或 Steam 启动失败。");
+                    throw;
+                }
+            });
         }
         else
         {

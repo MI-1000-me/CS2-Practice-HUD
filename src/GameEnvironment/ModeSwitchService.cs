@@ -29,6 +29,12 @@ public sealed class ModeSwitchService(string data, EnvironmentDetector detector)
             bool bots=s.Mode==GameMode.Online ? saved?.Bots==true : s.Bots;
             string? notice=s.Mode==GameMode.Conflict ? "仅发现人机资源入口，需手动选择目标修复。" :
                 external ? "游戏配置已在外部更改，将保留其他改动。" : null;
+            if (s.Mode==GameMode.Online && bots && !s.BotResource)
+            {
+                // A third-party uninstall must not make our own practice mode unusable.
+                bots=false;
+                notice="原人机资源已移除。切回练习时仅恢复 Metamod 入口。";
+            }
             return new(s,bots,external,notice);
         }
         catch(Exception e) when(EnvironmentDetector.Expected(e))

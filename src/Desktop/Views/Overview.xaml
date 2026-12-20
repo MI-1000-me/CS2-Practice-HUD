@@ -13,14 +13,28 @@
    <Setter Property="CornerRadius" Value="9"/><Setter Property="Padding" Value="20,10"/>
    <Setter Property="Background" Value="{DynamicResource Intro}"/>
   </Style>
+  <Style x:Key="ReviewLink" TargetType="Button">
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="Button">
+     <Border x:Name="Surface" Background="Transparent">
+      <ContentPresenter HorizontalAlignment="Stretch"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource Line}"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="Background" Value="{DynamicResource Line}"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
  </UserControl.Resources>
  <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="24,12" MaxWidth="1320">
    <DockPanel>
     <Button x:Name="Details" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="查看练习数据   →" Click="ShowDetails" VerticalAlignment="Center"/>
     <StackPanel x:Name="HistoryControls" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
-     <Button x:Name="Older" Style="{StaticResource Action}" Content="上一场" Click="MoveOlder"/>
-     <Button x:Name="Newer" Margin="6,0,0,0" Style="{StaticResource Action}" Content="下一场" Click="MoveNewer"/>
+     <Button x:Name="Back" Style="{StaticResource Action}" Content="返回场次" Click="GoBack"/>
     </StackPanel>
     <StackPanel>
      <TextBlock x:Name="Title" FontSize="24" FontWeight="SemiBold" Text="训练总览"/>
@@ -35,7 +49,7 @@
     <StackPanel>
      <DockPanel>
       <TextBlock DockPanel.Dock="Right" x:Name="TrendHint" Text="近 10 次  ·  从早到晚" Style="{StaticResource Note}" VerticalAlignment="Center"/>
-      <TextBlock Text="急停率趋势" Style="{StaticResource Heading}"/>
+      <TextBlock Text="急停率趋势 · 训练参考" Style="{StaticResource Heading}"/>
      </DockPanel>
      <Grid Height="118" Margin="0,8,0,0">
       <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Margin="0,0,0,22"/>
@@ -51,42 +65,22 @@
    </WrapPanel>
    <DockPanel Margin="0,12,0,8">
     <TextBlock x:Name="RowHint" DockPanel.Dock="Right" Style="{StaticResource Note}" VerticalAlignment="Center"/>
-    <TextBlock x:Name="RowsTitle" Text="最近开枪" Style="{StaticResource Heading}"/>
+    <TextBlock x:Name="RowsTitle" Text="最近 5 场" Style="{StaticResource Heading}"/>
    </DockPanel>
    <Border Style="{StaticResource Card}" Padding="14,0">
-    <StackPanel>
-     <Grid x:Name="ColumnLabels" Height="36"/>
-     <TextBlock x:Name="Empty" Text="等待本地练习中的开枪记录" Style="{StaticResource Note}" HorizontalAlignment="Center" Margin="0,24"/>
-     <ItemsControl x:Name="Shots">
-      <ItemsControl.ItemTemplate>
-       <DataTemplate>
-        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,7">
-         <Grid>
-          <Grid.ColumnDefinitions>
-           <ColumnDefinition Width="48"/><ColumnDefinition Width="1.6*"/><ColumnDefinition Width="1.3*"/>
-           <ColumnDefinition Width="1.3*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="2.7*"/>
-          </Grid.ColumnDefinitions>
-          <TextBlock Text="{Binding Number}" Style="{StaticResource Note}"/>
-          <TextBlock Grid.Column="1" Text="{Binding Weapon}" TextWrapping="Wrap"/>
-          <TextBlock Grid.Column="2" Text="{Binding Speed}"/>
-          <TextBlock Grid.Column="3" Text="{Binding Limit}"/>
-          <TextBlock Grid.Column="4" Text="{Binding Result}" FontWeight="SemiBold">
-           <TextBlock.Style><Style TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource Label}"/>
-            <Style.Triggers>
-             <DataTrigger Binding="{Binding Result}" Value="合格"><Setter Property="Foreground" Value="{DynamicResource Pass}"/></DataTrigger>
-             <DataTrigger Binding="{Binding Result}" Value="不合格"><Setter Property="Foreground" Value="{DynamicResource Fail}"/></DataTrigger>
-            </Style.Triggers>
-           </Style></TextBlock.Style>
-          </TextBlock>
-          <TextBlock Grid.Column="5" Text="{Binding Reason}" Style="{StaticResource Note}" TextWrapping="Wrap"/>
-         </Grid>
-        </Border>
-       </DataTemplate>
-      </ItemsControl.ItemTemplate>
-     </ItemsControl>
-    </StackPanel>
+    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+     <StackPanel MinWidth="590">
+      <Grid x:Name="ColumnLabels" Height="36"/>
+      <TextBlock x:Name="Empty" Text="等待本地练习中的开枪记录" Style="{StaticResource Note}" Margin="0,24"/>
+      <ItemsControl x:Name="Shots"/>
+     </StackPanel>
+    </ScrollViewer>
    </Border>
+   <StackPanel x:Name="Pager" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10">
+    <Button x:Name="Previous" Style="{StaticResource Action}" Click="PreviousPage" Content="上一页"/>
+    <TextBlock x:Name="PageLabel" Margin="14,0" VerticalAlignment="Center"/>
+    <Button x:Name="Next" Style="{StaticResource Action}" Click="NextPage" Content="下一页"/>
+   </StackPanel>
   </StackPanel>
  </ScrollViewer>
 </UserControl>

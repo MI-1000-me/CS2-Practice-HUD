@@ -231,6 +231,9 @@ try
     var old = Path.ChangeExtension(file,"legacy.json");
     File.WriteAllText(old,System.Text.Json.JsonSerializer.Serialize(new[]{
         new PracticeRun(Guid.NewGuid(),"legacy",DateTimeOffset.Now,300,0,0,0,loaded[0].Shots.Take(200).ToArray()) }));
+    var exported = PracticeCsv.Format([loaded[0]]).Split(Environment.NewLine,StringSplitOptions.RemoveEmptyEntries);
+    Check(exported.Length == 205 && exported[0].Contains("相对时间(ms)") && exported.Any(line=>line.Contains(",推断,")),
+        "CSV exports all shots with grouping and relative time");
     var migration = new PracticeJournal(old);
     Check(migration.Report.History[0] is { Total:300, Shots.Count:200, Status:RunEnd.Legacy } &&
         File.Exists(old),"partial v1 migration keeps backup");

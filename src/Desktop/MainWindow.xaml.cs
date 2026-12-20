@@ -28,7 +28,7 @@ public partial class MainWindow : Window
         var details = new Overview(true);
         views[1] = new WeaponLimits(receiver, System.IO.Path.Combine(dataDir, "weapons-v1.json"));
         views[2] = details;
-        home.Navigate += index => { SelectPage(index); details.Latest(); };
+        home.Navigate += id => { SelectPage(2); details.Open(id); };
         views[0] = home;
         for (int i = 0; i < Pages.Length; i++)
         {

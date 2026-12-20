@@ -71,15 +71,17 @@ class Test
                 var journal = new PracticeJournal();
                 for (int n=1;n<=10;n++)
                 {
-                    journal.Begin(n%2==0 ? "de_mirage" : "de_dust2");
-                    for(int i=0;i<12;i++)
+                    journal.Begin(n%2==0 ? "de_mirage" : "de_dust2",0);
+                    for(int i=0;i<(n==9 ? 205 : 12);i++)
                     {
                         bool good=i<n;
-                        var sample=new MotionSample(i,TimeSpan.Zero,new(good?12:117,0,0),true);
+                        int time = n==9 ? i*400 : i/3*1000 + i%3*100;
+                        if(n!=9 && i%3==0) journal.Groups.Mouse(true,time);
+                        var sample=new MotionSample(i,TimeSpan.FromMilliseconds(time),new(good?12:117,0,0),true);
                         journal.Add(new Assessment(new Shot(sample,"weapon_ak47",73.1),
                             good ? Verdict.Good : Verdict.Bad,good ? "已停稳" : "未停稳"));
                     }
-                    journal.End();
+                    journal.End(now:90000);
                 }
                 var update=typeof(MainWindow).GetMethod("UpdatePractice",BindingFlags.NonPublic|BindingFlags.Instance)!;
                 update.Invoke(panel,new object[]{journal.Report,null});
@@ -96,16 +98,32 @@ class Test
                     using var file=System.IO.File.Create(System.IO.Path.Combine(dir,name+".png"));
                     encoder.Save(file);
                 }
-                Check(Find<ItemsControl>("Shots").Items.Count==5 && Find<Panel>("Bars").Children.Count==10,"Dashboard history and five shots");
+                Check(Find<ItemsControl>("Shots").Items.Count==5 && Find<Panel>("Bars").Children.Count==10,"Dashboard history and five practices");
                 Capture("dashboard-test");
-                Click(Find<Button>("Details"));
-                Check(Find<ItemsControl>("Shots").Items.Count==12,"Shot details");
-                Click(Find<Button>("Older"));
-                Check(Find<TextBlock>("Context").Text.Contains("de_dust2"),"Older practice");
-                Click(Find<Button>("Newer"));
-                Check(Find<TextBlock>("Context").Text.Contains("de_mirage"),"Newer practice");
+                ItemsControl Rows()=>Find<ItemsControl>("Shots");
+                void Enter(int row)=>Click((Button)Rows().Items[row]);
+                Enter(0);
+                Check(Rows().Items.Count==4 && Find<TextBlock>("Context").Text.Contains("de_mirage"),"Four mouse groups");
+                Capture("groups-test");
+                Enter(0);
+                Check(Rows().Items.Count==3 && Rows().Items[0] is Border,"Three shots inside group");
                 Click(Element<Button>("Theme"));
                 Capture("details-test");
+                Click(Find<Button>("Back"));
+                Click(Find<Button>("Back"));
+                Check(Rows().Items.Count==10,"Return to run list");
+                Enter(1);
+                journal.Begin("de_new");
+                update.Invoke(panel,new object[]{journal.Report,null});
+                Check(Find<TextBlock>("Context").Text.Contains("de_dust2"),"Keep selected run during update");
+                for (int page=1;page<=17;page++) Click(Find<Button>("Next"));
+                Check(Rows().Items.Count==1 && !Find<Button>("Next").IsEnabled,"205 groups paged");
+                Enter(0);
+                Click(Find<Button>("Back"));
+                Check(Rows().Items.Count==1 && Find<Button>("Previous").IsEnabled,"Restore group page");
+                Click((Button)tabs.Children[0]);
+                Click(Find<Button>("Details"));
+                Check(Rows().Items.Count==11,"List includes active run");
                 Click(Element<Button>("Theme"));
                 panel.Width=470;
                 Click((Button)tabs.Children[0]);

@@ -48,6 +48,7 @@ internal sealed class PracticeStore(string legacy)
                     rows.Any(s => s == null || s.Weapon == null || s.Reason == null || s.Speed < 0 ||
                         s.Group < 0 || s.ElapsedMs < 0 || !Enum.IsDefined(s.Source) || !Enum.IsDefined(s.Verdict)))
                     throw new JsonException();
+                if (run.Status != RunEnd.Legacy) ValidateSummary(run, rows);
                 valid.Add(run with { Shots = rows });
             }
             // Only isolate known bad data. Never prune a run on a transient sharing/permission error.
@@ -60,6 +61,30 @@ internal sealed class PracticeStore(string legacy)
         if (indexed) committed = history.Select(r=>r.Id).ToArray();
         else Save(history);
         return history;
+    }
+
+    // 旧版可能只保留最后 200 枪。新版按倒序逐枪核对，不重新判定或改写历史。
+    private static void ValidateSummary(PracticeRun run, IReadOnlyList<ShotRow> rows)
+    {
+        int number = rows.Count;
+        int good = 0, bad = 0, verifiedGood = 0, verifiedBad = 0, uncertain = 0, excluded = 0;
+        foreach (var row in rows)
+        {
+            if (row.Number != number--) throw new JsonException();
+            switch (row.Verdict)
+            {
+                case Verdict.Good when row.Source == RatingSource.Verified: verifiedGood++; break;
+                case Verdict.Bad when row.Source == RatingSource.Verified: verifiedBad++; break;
+                case Verdict.Good: good++; break;
+                case Verdict.Bad: bad++; break;
+                case Verdict.Uncertain: uncertain++; break;
+                case Verdict.Excluded: excluded++; break;
+                default: throw new JsonException();
+            }
+        }
+        if (good != run.Good || bad != run.Bad || verifiedGood != run.VerifiedGood ||
+            verifiedBad != run.VerifiedBad || uncertain != run.Uncertain || excluded != run.Excluded)
+            throw new JsonException();
     }
 
     private static void Write<T>(string path, T value)

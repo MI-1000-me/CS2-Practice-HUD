@@ -4,6 +4,12 @@ using PracticeHud.Core;
 using PracticeHud.ServerPlugin;
 using PracticeHud.Transport;
 
+if (args is ["--publish-fixture", var token] && Guid.TryParseExact(token,"N",out var fixture))
+{
+    await ProcessChecks.Publish(fixture);
+    return;
+}
+
 static void Assert(bool ok, string test)
 {
     if (!ok) throw new Exception(test);
@@ -16,6 +22,14 @@ static async Task Wait(Func<bool> condition, string test)
     while (!condition() && watch.ElapsedMilliseconds < 4000) await Task.Delay(10);
     Assert(condition(), test);
 }
+
+Assert(PracticeAddress.CanActivate("CS2", ["cs2.exe","-INSECURE"]), "practice launch accepted");
+Assert(!PracticeAddress.CanActivate("cs2", []) &&
+    !PracticeAddress.CanActivate("cs2", ["-allow_third_party_software"]) &&
+    !PracticeAddress.CanActivate("cs2", ["-insecure-test"]), "missing or partial launch flag rejected");
+Assert(!PracticeAddress.CanActivate("cs2", ["-insecure","-dedicated"]) &&
+    !PracticeAddress.CanActivate("cs2", ["-insecure","-secure"]) &&
+    !PracticeAddress.CanActivate("other", ["-insecure"]), "dedicated, conflicting or foreign process rejected");
 
 Assert(PracticeAddress.IsLoopback("loopback:123",out _) &&
     !PracticeAddress.IsLoopback("192.168.0.1",out _) &&
@@ -182,6 +196,7 @@ using(var guard=new CancellationTokenSource(3000))
 
 await LogChecks.Run(Assert);
 if (args.Contains("--offline")) return;
+if (OperatingSystem.IsWindows()) await ProcessChecks.Run(Assert);
 var name = "HudTest." + Guid.NewGuid().ToString("N");
 var peer = Process.GetCurrentProcess().ProcessName;
 var host = new Receiver(name,peer);

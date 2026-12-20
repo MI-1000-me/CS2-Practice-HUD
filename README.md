@@ -47,7 +47,7 @@ dotnet run --project tests/DesktopSmoke -c Release
 
 ## 新版采集与通信测试
 
-在 Windows 上用 .NET 9 SDK 运行以下检查。最后一条在同一进程中使用独立测试管道，不连接 CS2，也不会启动旧小组件。
+在 Windows 上用 .NET 9 SDK 运行以下检查。最后一条会在独立管道上测试同进程通信，并在 Windows 创建子进程验证跨进程收发、归档与日志。测试不连接 CS2，也不会启动旧小组件。
 
 ```powershell
 dotnet run --project tests/CoreChecks -c Release
@@ -57,7 +57,21 @@ dotnet run --project tests/TransportChecks -c Release
 
 游戏采集管道已升级到 v3，插件和桌面宿主需要同步升级，旧版 v2 插件不能连接。Game Bar 显示管道保持 v2。
 
-插件需 .NET 10 SDK，在能找到本机 CounterStrikeSharp API 的环境运行 `dotnet build src/ServerPlugin -c Release`。非默认路径用 `-p:CS2ApiDir="实际 API 目录"` 指定。构建不会安装插件。实机部署和联机环境隔离待验证。
+插件需 .NET 10 SDK，在能找到本机 CounterStrikeSharp API 的环境运行 `dotnet build src/ServerPlugin -c Release`。非默认路径用 `-p:CS2ApiDir="实际 API 目录"` 指定。构建不会安装插件。游戏关闭时，将 Release 目录中的 `PracticeHud.ServerPlugin.dll` 和同名 `.deps.json` 放到 `game/csgo/addons/counterstrikesharp/plugins/PracticeHud.ServerPlugin/`，不覆盖已有第三方文件。插件文件存在只代表安装完成。卸载时退出 CS2，仅移走本插件对应的安装文件。
+
+### 4.8.2 首次联调
+
+从面板底部「环境」确认本地练习后点「启动 CS2」。0.3.1 版采集插件仅在带独立 `-insecure` 参数的 CS2 客户端中启用，拒绝 `-secure`、`-dedicated` 及参数缺失的启动。启动条件通过后，仍要求本机管道已连接、地图有效且唯一真人使用回环地址。该检查不阻止框架加载 DLL。联机前请先退出 CS2，切回联机配置并退出 HUD。
+
+| 底部状态 | 检查项 |
+| --- | --- |
+| 插件未连接 | 尚未启动游戏时正常。若已启动，请检查本地模式、插件加载日志及启动参数 |
+| 已连接 · 等待地图 | 插件已连接，等待符合条件的本地练习 |
+| 本地练习 · 等待角色 | 等待出生或首个样本 |
+| 本地练习 · 采集中 | 已收到新鲜移动样本，可在本地人机地图测试点射与急停 |
+| 本地练习 · 数据超时 | 最近样本已超过显示有效期，检查暂停或断线 |
+
+进入本地练习后先原地点射，再做 AD 急停和移动开枪。查看练习数据的分组、逐枪速度及判定，按 Alt+7 查看连接及归档日志。核对单局文件中的 SHOT 和 RESULT 编号，切图前如需保留旧记录请先导出诊断包。游戏内 Game Bar 显示另行验收。
 
 ## 目录
 

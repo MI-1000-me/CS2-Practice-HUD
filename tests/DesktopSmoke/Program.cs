@@ -62,6 +62,14 @@ class Test
                 var tray=(Forms.NotifyIcon)typeof(App).GetField("tray",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(app)!;
                 var menu=tray.ContextMenuStrip;
                 Check(tray.Visible && tray.Icon!=null && menu.Items.Count==2,"Tray commands");
+                var menuState=PracticeHud.Transport.LiveState.Offline;
+                var live=new PracticeHud.Transport.LiveState("map",true,new MotionSample(1,TimeSpan.Zero,new(3,4,0),true),null);
+                Check(App.ConnectionText(menuState,0,0)=="插件未连接" &&
+                    App.ConnectionText(menuState,99,0)=="已连接 · 等待地图","separate plugin and map readiness");
+                Check(App.ConnectionText(live with { Alive=false },99,0).Contains("等待角色") &&
+                    App.ConnectionText(live,99,399).Contains("采集中") &&
+                    App.ConnectionText(live,99,400).Contains("数据超时") &&
+                    App.ConnectionText(live,0,0)=="插件未连接","collection requires fresh samples and active connection");
                 var tabs=Element<StackPanel>("Tabs");
                 var ws=Element<ContentControl>("Workspace");
                 var home=ws.Content;

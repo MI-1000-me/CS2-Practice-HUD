@@ -2,13 +2,14 @@ using System.Diagnostics;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using PracticeHud.Transport;
+using Microsoft.Extensions.Logging;
 
 namespace PracticeHud.ServerPlugin;
 
 public sealed class PracticeHudPlugin : BasePlugin
 {
     public override string ModuleName => "CS2 Practice HUD telemetry v3";
-    public override string ModuleVersion => "0.3.0";
+    public override string ModuleVersion => "0.3.1";
     public override string ModuleAuthor => "CS2 Practice HUD";
     private readonly Publisher publisher = new();
     private readonly CancellationTokenSource stop = new();
@@ -20,7 +21,13 @@ public sealed class PracticeHudPlugin : BasePlugin
 
     public override void Load(bool hotReload)
     {
-        if (!IsClient()) return;
+        using var process = Process.GetCurrentProcess();
+        if (!PracticeAddress.CanActivate(process.ProcessName, Environment.GetCommandLineArgs()))
+        {
+            Logger.LogWarning("Practice HUD disabled. Requires a local CS2 client launched with -insecure.");
+            return;
+        }
+        Logger.LogInformation("Practice HUD v3 ready. Waiting for desktop and local practice.");
         RegisterListener<Listeners.OnMapStart>(_ => { End(Kind.MapEnd); ending = false; });
         RegisterListener<Listeners.OnMapEnd>(() => { ending = true; End(Kind.MapEnd); });
         RegisterListener<Listeners.OnTick>(Tick);
@@ -40,13 +47,6 @@ public sealed class PracticeHudPlugin : BasePlugin
     }
 
     public override void Unload(bool hotReload) => stop.Cancel();
-
-    private static bool IsClient()
-    {
-        using var process = Process.GetCurrentProcess();
-        return process.ProcessName.Equals("cs2",StringComparison.OrdinalIgnoreCase)
-            && !Environment.GetCommandLineArgs().Contains("-dedicated", StringComparer.OrdinalIgnoreCase);
-    }
 
     private static CCSPlayerController? LocalPlayer(out string state)
     {

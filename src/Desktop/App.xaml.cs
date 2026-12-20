@@ -80,9 +80,9 @@ public partial class App : Application
         {
             panel.UpdatePractice(receiver.Journal.Report, receiver.Journal.Warning);
             var s = receiver.State;
-            panel.GameStatus.Text = s.Map == null ? "CS2 未连接" :
-                s.Latest == null ? "本地练习 · 等待角色" : "本地练习 · 已连接";
-            panel.GameStatus.ToolTip = s.Map;
+            panel.GameStatus.Text = ConnectionText(s, receiver.PeerPid, Environment.TickCount64);
+            panel.GameStatus.ToolTip = s.Map ?? (receiver.PeerPid > 0 ?
+                "插件已连接，等待确认本地练习地图。" : "请从「环境」启动本地练习，或检查插件和 -insecure 启动选项。");
         };
         panel.IsVisibleChanged += (_, _) => status.IsEnabled = panel.IsVisible;
         panel.Closing += (_, args) =>
@@ -110,6 +110,14 @@ public partial class App : Application
         tray.MouseClick += (_, args) => { if (args.Button == Forms.MouseButtons.Left) OpenPanel(); };
         instance.Listen(() => Dispatcher.InvokeAsync(OpenPanel));
         if (!background) panel.Show();
+    }
+
+    internal static string ConnectionText(LiveState state, int peer, long now)
+    {
+        if (peer <= 0) return "插件未连接";
+        if (state.Map == null) return "已连接 · 等待地图";
+        if (!state.Alive || state.Latest == null) return "本地练习 · 等待角色";
+        return state.Fresh(now) ? "本地练习 · 采集中" : "本地练习 · 数据超时";
     }
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)

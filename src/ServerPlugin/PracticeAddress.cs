@@ -5,6 +5,13 @@ namespace PracticeHud.ServerPlugin;
 
 internal static class PracticeAddress
 {
+    // Launch flags are a prerequisite. The live local-player check still applies on each tick and shot.
+    public static bool CanActivate(string processName, string[] args) =>
+        processName.Equals("cs2", StringComparison.OrdinalIgnoreCase) &&
+        args.Contains("-insecure", StringComparer.OrdinalIgnoreCase) &&
+        !args.Contains("-secure", StringComparer.OrdinalIgnoreCase) &&
+        !args.Contains("-dedicated", StringComparer.OrdinalIgnoreCase);
+
     public static bool IsLoopback(string? address, out string state)
     {
         state = "address-empty";

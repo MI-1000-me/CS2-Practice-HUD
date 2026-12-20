@@ -37,6 +37,29 @@ internal static class LogChecks
         check(saved.Contains("tick=99") && !saved.Contains("tick=42"), "new practice replaces previous trace");
         await using (var log = new DiagnosticLog(root)) log.Info("System", "Restart");
         check(File.Exists(Path.Combine(folder,"latest.log.1")) && File.ReadAllText(detail)==saved, "startup rotates runtime only");
+        await using (var log = new DiagnosticLog(root))
+        {
+            var receiver = new Receiver("test", "test", log:log);
+            Packet Event(Kind kind,int tick) => new(kind,tick,Environment.TickCount64,"test",X:95,
+                Grounded:true,Weapon:"ak47",MaxSpeed:200);
+            receiver.Apply(Event(Kind.Map,1));
+            receiver.Apply(Event(Kind.Spawn,1));
+            receiver.Apply(Event(Kind.Sample,2),3);
+            receiver.Apply(Event(Kind.Shot,2),4);
+            receiver.Apply(Event(Kind.Shot,2),5);
+            receiver.Apply(Event(Kind.Sample,4),6);
+            receiver.Apply(Event(Kind.Shot,5));
+            receiver.Apply(Event(Kind.Death,5));
+            receiver.Apply(Event(Kind.Spawn,9));
+            receiver.Apply(Event(Kind.Shot,10));
+            receiver.Apply(Event(Kind.MapEnd,11));
+        }
+        saved = File.ReadAllText(detail);
+        check(saved.Contains("seq=3 tick=2") && saved.Contains("missing=1"), "motion sequence and missing tick");
+        check(saved.Contains("[RESULT] id=1 tick=2") && saved.Contains("[RESULT] id=2 tick=2") &&
+            saved.Contains("reason=BURST"), "same tick shots keep separate ids");
+        check(saved.Contains("DEATH_PENDING") && saved.Contains("[DISCARD] id=4") &&
+            saved.Contains("settled=3"), "death settles and end discards pending shot");
         var blocked = new DiagnosticLog(detail);
         blocked.BeginPractice();
         await blocked.DisposeAsync();

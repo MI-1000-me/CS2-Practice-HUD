@@ -17,6 +17,8 @@ public sealed record LiveState(string? Map, bool Alive, MotionSample? Latest, Pa
 public sealed class Receiver
 {
     private readonly PracticeSession session;
+    internal DiagnosticLog? Log { get; }
+    private readonly PracticeTrace? trace;
     public PracticeJournal Journal { get; }
     private volatile LiveState state = LiveState.Offline;
     public LiveState State => state;
@@ -28,10 +30,18 @@ public sealed class Receiver
     private volatile ScoringRules rules;
     public ScoringRules Rules { get => rules; set => rules = value; }
     public Receiver(ScoringRules? rules = null, string? historyPath = null) : this(Wire.Name, "cs2", rules, historyPath) { }
-    internal Receiver(string name, string expectedPeer, ScoringRules? scoring = null, string? historyPath = null)
+    internal Receiver(string name, string expectedPeer, ScoringRules? scoring = null, string? historyPath = null, DiagnosticLog? log = null)
     {
         Journal = new(historyPath);
         session = new(1280, Journal);
+        Log = log;
+        if (log != null)
+        {
+            trace = new(log);
+            session.Settled += trace.Settled;
+            log.Info("Storage", $"Loaded runs={Journal.Report.History.Count}", Journal.Warning == null ? "INFO" : "WARN");
+            Journal.ArchiveCompleted += ok => log.Info("Storage", ok ? "History saved" : "History save failed", ok ? "INFO" : "ERROR");
+        }
         (pipeName, peer, rules) = (name, expectedPeer, scoring ?? new());
     }
 
@@ -46,23 +56,30 @@ public sealed class Receiver
                 await pipe.WaitForConnectionAsync(stop);
                 if (!Wire.CheckPeer(pipe, peer, out int pid)) throw new InvalidDataException();
                 peerPid = pid;
+                Log?.Info("Transport", "Plugin connected");
                 LastError = null;
                 await Receive(pipe, stop);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
-                InvalidDataException or JsonException or OperationCanceledException) { LastError = ex.Message; }
+                InvalidDataException or JsonException or OperationCanceledException)
+            {
+                if (!stop.IsCancellationRequested && LastError != ex.Message)
+                    Log?.Info("Transport", $"Disconnected reason={ex.GetType().Name}", "WARN");
+                LastError = ex.Message;
+            }
             finally
             {
                 peerPid = 0;
-                Reset(LifeEnd.Disconnect, stop.IsCancellationRequested ? RunEnd.Exit : RunEnd.Interrupted);
+                Reset(LifeEnd.Disconnect, stop.IsCancellationRequested ? RunEnd.Exit : RunEnd.Interrupted, lostPipe: !stop.IsCancellationRequested);
             }
             if (!stop.IsCancellationRequested) await Task.Delay(250, stop);
         }
     }
 
-    private void Reset(LifeEnd reason, RunEnd end = RunEnd.Interrupted, long? now = null)
+    private void Reset(LifeEnd reason, RunEnd end = RunEnd.Interrupted, long? now = null, bool lostPipe = false)
     {
         session.EndLife(reason);
+        if (Journal.Report.Current is { } run) trace?.End(run, reason, end, lostPipe);
         if (reason == LifeEnd.Death) Journal.Groups.Break();
         else Journal.End(end,now);
         state = new(session.Map, false, null, null) { Score = session.Score };
@@ -80,11 +97,11 @@ public sealed class Receiver
                 Environment.TickCount64 - p.Milliseconds is < 0 or > Wire.MaxAgeMs)
                 throw new InvalidDataException("Stale packet");
             previous = p.Milliseconds;
-            Apply(p);
+            Apply(p, seq);
         }
     }
 
-    internal void Apply(Packet p)
+    internal void Apply(Packet p, long sequence = 0)
     {
         switch (p.Kind)
         {
@@ -92,20 +109,26 @@ public sealed class Receiver
                 session.ConfirmLocalMap(p.Map);
                 session.StartPractice();
                 Journal.Begin(p.Map,p.Milliseconds);
+                trace?.Begin(p, Journal.Report.Current!.Id, rules);
                 break;
             case Kind.Spawn when session.Map != null:
                 session.Spawn();
+                trace?.Spawn(p);
                 break;
             case Kind.Sample when session.Alive:
-                if (!session.Accept(new MotionSample(p.Tick, TimeSpan.FromMilliseconds(p.Milliseconds),
-                    new(p.X, p.Y, p.Z), p.Grounded))) throw new InvalidDataException("Invalid sample");
+                var sample = new MotionSample(p.Tick, TimeSpan.FromMilliseconds(p.Milliseconds),
+                    new(p.X, p.Y, p.Z), p.Grounded);
+                if (!session.Accept(sample)) throw new InvalidDataException("Invalid sample");
+                trace?.Sample(p, sequence, sample);
                 break;
             case Kind.Shot when session.Alive && !string.IsNullOrWhiteSpace(p.Weapon):
                 var motion = new MotionSample(p.Tick, TimeSpan.FromMilliseconds(p.Milliseconds),
                     new(p.X, p.Y, p.Z), p.Grounded);
                 var active = rules;
                 var decision = new Cs2WeaponAccuracyModel(active).Evaluate(p.Weapon, p.MaxSpeed, p.Telemetry);
-                session.Fire(new Shot(motion, p.Weapon, decision.Limit, decision.Source, active.Policy, p.Telemetry));
+                var shot = new Shot(motion, p.Weapon, decision.Limit, decision.Source, active.Policy, p.Telemetry);
+                session.Fire(shot);
+                trace?.Fire(p, shot, sequence);
                 state = state with { LastShot = p, Score = session.Score, Feedback = session.Feedback };
                 return;
             case Kind.Death when session.Map != null: Reset(LifeEnd.Death); return;

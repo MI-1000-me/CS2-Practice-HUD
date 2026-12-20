@@ -18,6 +18,11 @@ public sealed class PracticeSession
         if (journal == null) analysis.Settled += records.Add;
         else analysis.Settled += journal.Add;
     }
+    public event Action<Assessment> Settled
+    {
+        add => analysis.Settled += value;
+        remove => analysis.Settled -= value;
+    }
     public Score Score => analysis.Score;
     public Assessment? Feedback => analysis.Feedback;
     public IReadOnlyList<Assessment> Records => records.AsReadOnly();

@@ -26,6 +26,7 @@ public sealed class PracticeJournal
     private volatile PracticeReport report = new(null, []);
     public PracticeReport Report => report;
     private Task saving = Task.CompletedTask;
+    public event Action<bool>? ArchiveCompleted;
     public Task FlushAsync() => saving;
     private volatile string? warning;
     public string? Warning => warning;
@@ -105,6 +106,7 @@ public sealed class PracticeJournal
             {
                 warning = "练习记录保存失败，请检查目录权限或磁盘空间。";
             }
+            ArchiveCompleted?.Invoke(warning == null);
         });
     }
 }

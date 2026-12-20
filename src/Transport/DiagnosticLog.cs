@@ -14,16 +14,19 @@ internal sealed class DiagnosticLog : IAsyncDisposable
     private readonly Queue<string> recent = new();
     private readonly string latest, detail;
     private StreamWriter? run, trace;
+    private readonly int capacity;
     private int queued, dropped;
+    private bool practiceStarted;
     private volatile bool failed;
     private int revision;
     public int Revision => Volatile.Read(ref revision);
-    public bool Failed => failed;
+    public bool Failed => failed || Volatile.Read(ref dropped) != 0;
     public string Folder { get; }
     public string[] Recent() { lock (recent) return recent.ToArray(); }
 
-    public DiagnosticLog(string dataDir)
+    public DiagnosticLog(string dataDir, int capacity = 8192)
     {
+        this.capacity = capacity;
         Folder = Path.Combine(dataDir, "logs");
         latest = Path.Combine(Folder, "latest.log");
         detail = Path.Combine(Folder, "practice-debug.log");
@@ -51,24 +54,27 @@ internal sealed class DiagnosticLog : IAsyncDisposable
     {
         var line = $"[{DateTime.Now:HH:mm:ss.fff}] [{type}] {message.ReplaceLineEndings(" ")}";
         if (!practice) Remember(line);
-        if (Interlocked.Increment(ref queued) <= 8192 && work.Writer.TryWrite(() =>
+        if (Interlocked.Increment(ref queued) <= capacity && work.Writer.TryWrite(() =>
         {
             Interlocked.Decrement(ref queued);
             (practice ? trace : run)?.WriteLine(line);
         })) return;
         Interlocked.Decrement(ref queued);
-        Interlocked.Increment(ref dropped);
+        if (Interlocked.Increment(ref dropped) == 1)
+            Remember($"[{DateTime.Now:HH:mm:ss.fff}] [Log/WARN] Queue full, dropping events");
     }
 
     public void BeginPractice()
     {
         work.Writer.TryWrite(() =>
         {
+            practiceStarted = true;
             var old = trace;
             trace = null;
             old?.Dispose();
             // 新文件替换旧文件，正在导出的只读句柄仍能读取上一局。
             var temp = detail + ".new";
+            Directory.CreateDirectory(Folder);
             File.WriteAllText(temp, "");
             File.Move(temp, detail, true);
             trace = Open(detail);
@@ -126,6 +132,7 @@ internal sealed class DiagnosticLog : IAsyncDisposable
     private sealed record Part(string Name, FileStream Stream, long Length);
     public async Task ExportAsync(string destination, ScoringRules rules)
     {
+        int lost = 0;
         var ready = new TaskCompletionSource<List<Part>>(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!work.Writer.TryWrite(() =>
         {
@@ -136,10 +143,12 @@ internal sealed class DiagnosticLog : IAsyncDisposable
                 trace?.Flush();
                 foreach (var file in new[] { latest, detail })
                 {
+                    if (file == latest && run == null || file == detail && practiceStarted && trace == null) continue;
                     if (!File.Exists(file)) continue;
                     var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                     parts.Add(new(Path.GetFileName(file), stream, stream.Length));
                 }
+                lost = Volatile.Read(ref dropped);
                 ready.SetResult(parts);
             }
             catch (Exception e)
@@ -172,7 +181,7 @@ internal sealed class DiagnosticLog : IAsyncDisposable
                     Limits = rules.Overrides?.Where(x => WeaponNames.Keys.Contains(x.Key, StringComparer.OrdinalIgnoreCase)
                         && double.IsFinite(x.Value)).ToDictionary(),
                     Runtime = Environment.Version.ToString(), OS = Environment.OSVersion.VersionString,
-                    Dropped = Volatile.Read(ref dropped), Incomplete = failed
+                    Dropped = lost, Incomplete = failed || lost != 0
                 });
             }
             File.Move(temp, destination, true);

@@ -60,6 +60,30 @@ internal static class LogChecks
             saved.Contains("reason=BURST"), "same tick shots keep separate ids");
         check(saved.Contains("DEATH_PENDING") && saved.Contains("[DISCARD] id=4") &&
             saved.Contains("settled=3"), "death settles and end discards pending shot");
+        await using (var log = new DiagnosticLog(root))
+        {
+            var tracer = new PracticeTrace(log);
+            var run = new PracticeRun(Guid.NewGuid(),"map",DateTimeOffset.Now,0,0,0,0,[]);
+            var first = new Packet(Kind.Map, 80, Environment.TickCount64, run.Map);
+            tracer.Begin(first,run.Id,new());
+            tracer.End(run,LifeEnd.Disconnect,RunEnd.Interrupted,true);
+            tracer.Begin(first with { Tick=90, Milliseconds=Environment.TickCount64 }, Guid.NewGuid(),new());
+            await log.ExportAsync(zip,new());
+            check(File.ReadAllText(detail).Contains("[RECONNECT]") && File.ReadAllText(detail).Contains("tick=80"),
+                "short same-map reconnect keeps previous segment");
+            tracer.End(run,LifeEnd.Disconnect,RunEnd.Interrupted,true);
+            tracer.Begin(first with { Tick=1, Milliseconds=Environment.TickCount64 }, Guid.NewGuid(),new());
+        }
+        check(!File.ReadAllText(detail).Contains("[RECONNECT]"), "tick rewind starts a new trace");
+        await using (var overloaded = new DiagnosticLog(root, capacity:0))
+        {
+            overloaded.BeginPractice();
+            overloaded.Detail("MOTION", $"tick={7}");
+            await overloaded.ExportAsync(zip,new());
+            check(overloaded.Failed && overloaded.Recent().Any(line => line.Contains("Queue full")) &&
+                File.ReadAllText(detail).Length == 0, "overload reports loss and retains rotation and export");
+        }
+        saved = File.ReadAllText(detail);
         var blocked = new DiagnosticLog(detail);
         blocked.BeginPractice();
         await blocked.DisposeAsync();

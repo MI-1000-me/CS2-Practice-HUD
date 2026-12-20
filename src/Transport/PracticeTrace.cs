@@ -8,6 +8,8 @@ internal sealed class PracticeTrace(DiagnosticLog log)
     private string? interruptedMap;
     private long interruptedAt, lastTick = -1, lastSample = -1, samples, shots;
     private bool pending;
+    private Assessment? settled;
+    private long lastShot = -1, lastAir = -1;
 
     public void Begin(Packet p, Guid id, ScoringRules rules)
     {
@@ -28,7 +30,7 @@ internal sealed class PracticeTrace(DiagnosticLog log)
 
     public void Spawn(Packet p)
     {
-        lastSample = -1;
+        lastSample = lastShot = lastAir = -1;
         log.Detail("SPAWN", $"tick={p.Tick} ms={p.Milliseconds}");
     }
 
@@ -39,21 +41,30 @@ internal sealed class PracticeTrace(DiagnosticLog log)
         log.Detail("MOTION", $"seq={sequence} tick={p.Tick} ms={p.Milliseconds} intervalMs={(lastSample < 0 ? 0 : p.Milliseconds-lastSample)} latencyMs={Environment.TickCount64-p.Milliseconds} vx={p.X:R} vy={p.Y:R} vz={p.Z:R} speed={motion.Speed:R} ground={p.Grounded}");
         lastSample = p.Milliseconds;
         lastTick = p.Tick;
+        if (!p.Grounded) lastAir = p.Tick;
         samples++;
+        WriteResult("SAMPLE");
     }
 
     public void Fire(Packet p, Shot shot, long sequence)
     {
+        WriteResult("NEXT_SHOT");
         shots++;
         pending = true;
         var weapon = p.Weapon!;
         if (weapon.StartsWith("weapon_", StringComparison.OrdinalIgnoreCase)) weapon = weapon[7..];
         if (!WeaponNames.Keys.Contains(weapon, StringComparer.OrdinalIgnoreCase)) weapon = "unknown";
-        log.Detail("SHOT", $"id={shots} seq={sequence} tick={p.Tick} ms={p.Milliseconds} weapon={weapon} speed={shot.Motion.Speed:R} ground={p.Grounded} mode={p.Telemetry?.Mode} maxSpeed={p.MaxSpeed:R} limit={shot.Limit:R} source={shot.Source}");
+        log.Detail("SHOT", $"id={shots} seq={sequence} tick={p.Tick} ms={p.Milliseconds} weapon={weapon} speed={shot.Motion.Speed:R} ground={p.Grounded} mode={p.Telemetry?.Mode} maxSpeed={p.MaxSpeed:R} limit={shot.Limit:R} source={shot.Source} previousShotTick={lastShot} lastAirTick={lastAir}");
+        lastShot = p.Tick;
     }
 
-    public void Settled(Assessment result)
+    // 先写触发结算的移动样本，再输出判定。下一枪到来时先结算旧编号。
+    public void Settled(Assessment result) => settled = result;
+
+    private void WriteResult(string trigger)
     {
+        if (settled is not { } result) return;
+        settled = null;
         var facts = result.Shot.Movement;
         var reason = result.Reason switch {
             "死亡前缺少后续采样" => "DEATH_PENDING", "非地面或刚落地" => "AIR_OR_LANDING",
@@ -62,12 +73,13 @@ internal sealed class PracticeTrace(DiagnosticLog log)
             "阈值附近存在采样歧义" => "THRESHOLD_CROSSED", "缺少相邻速度样本" => "NO_NEIGHBOR",
             "已停稳" => "STOPPED", "未停稳" => "MOVING", _ => "UNKNOWN"
         };
-        log.Detail("RESULT", $"id={shots} tick={result.Shot.Motion.Tick} movement={facts?.Kind} peak={facts?.PeakSpeed:R} acceleration={facts?.Acceleration:R} angle={facts?.DirectionChangeDegrees:R} verdict={result.Verdict} reason={reason}");
+        log.Detail("RESULT", $"id={shots} tick={result.Shot.Motion.Tick} movement={facts?.Kind} peak={facts?.PeakSpeed:R} acceleration={facts?.Acceleration:R} angle={facts?.DirectionChangeDegrees:R} verdict={result.Verdict} reason={reason} trigger={trigger}");
         pending = false;
     }
 
     public void End(PracticeRun run, LifeEnd reason, RunEnd end, bool lostPipe)
     {
+        WriteResult("DEATH");
         if (pending) log.Detail("DISCARD", $"id={shots} reason={reason}");
         pending = false;
         if (reason == LifeEnd.Death)

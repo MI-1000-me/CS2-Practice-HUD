@@ -30,11 +30,11 @@ public partial class MainWindow : Window
     internal MainWindow(PracticeHud.Transport.Receiver receiver, string dataDir,bool isolated)
     {
         InitializeComponent();
-        Modes=new(dataDir,isolated);
+        Modes=new(dataDir,isolated,receiver.Log);
         void ShowMode()=>EnvironmentButton.Content="环境 · "+EnvironmentController.Name(Modes.View.Current.Mode)+"  ›";
         Modes.Changed+=ShowMode;
         ShowMode();
-        views[6]=new EnvironmentLog { DataContext=Modes.Entries };
+        views[6]=new EnvironmentLog(receiver);
         var home = new Overview();
         var details = new Overview(true);
         views[1] = new WeaponLimits(receiver, System.IO.Path.Combine(dataDir, "weapons-v1.json"));

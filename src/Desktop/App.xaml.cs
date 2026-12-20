@@ -31,6 +31,7 @@ public partial class App : Application
     private bool exiting;
     private Action? afterShutdown;
     private readonly CancellationTokenSource stop = new();
+    private DiagnosticLog? log;
     private HudRuntime? hud;
     private Task? listening;
     private readonly DispatcherTimer status = new() { Interval = TimeSpan.FromMilliseconds(200) };
@@ -55,7 +56,8 @@ public partial class App : Application
             return;
         }
 
-        hud = new HudRuntime(dataDir, testScope);
+        log = new DiagnosticLog(dataDir);
+        hud = new HudRuntime(dataDir, testScope, log);
         var receiver = hud.Receiver;
         var panel = new MainWindow(receiver, dataDir, testScope!=null);
         panel.Modes.ExitAndLaunch += launch =>
@@ -70,7 +72,7 @@ public partial class App : Application
             Shutdown();
         };
         MainWindow = panel;
-        var bridge = new WidgetBridge(hud.Center);
+        var bridge = new WidgetBridge(hud.Center, log);
         var widgetPipe = testScope == null ? null : testScope + ".Widget";
         listening = Task.WhenAll(Task.Run(() => receiver.Run(stop.Token)),
             Task.Run(() => bridge.Serve(stop.Token, widgetPipe)));
@@ -135,7 +137,8 @@ public partial class App : Application
             tray?.Dispose();
             menu?.Dispose();
             icon?.Dispose();
-            instance?.Dispose();
+            try { log?.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+            finally { instance?.Dispose(); }
             base.OnExit(e);
         }
         if(afterShutdown!=null)

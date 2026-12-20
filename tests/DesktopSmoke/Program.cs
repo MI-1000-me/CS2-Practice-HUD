@@ -38,6 +38,8 @@ class Test
                 foreach (var file in Directory.GetFiles(runs)) File.Delete(file);
                 Directory.Delete(runs);
             }
+            var logs = Path.Combine(folder,"logs");
+            if (Directory.Exists(logs)) Directory.Delete(logs,true);
             Directory.Delete(folder);
         }
     }
@@ -131,6 +133,9 @@ class Test
                 smallMode.Close();
                 Click((Button)tabs.Children[6]);
                 Check(ws.Content is EnvironmentLog && panel.Modes.Entries.Count>0,"environment log connected");
+                await Task.Delay(400);
+                var console = (TextBox)((EnvironmentLog)ws.Content).FindName("ConsoleText");
+                Check(console.IsReadOnly && console.Text.Contains("[System/INFO]") && console.Text.Contains("[Environment/"), "runtime log connected");
                 Click((Button)tabs.Children[0]);
                 Click(Element<Button>("Theme"));
                 ItemsControl Rows()=>Find<ItemsControl>("Shots");

@@ -15,6 +15,9 @@ internal sealed class LocalInput(Receiver receiver) : IDisposable
     private static bool Down(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
     private WheelInput? wheel;
     private bool active;
+    private int lastMask;
+    private bool failed;
+    private static readonly string[] Keys = ["W","A","S","D","LMB","RMB","SPACE","SHIFT","CTRL"];
 
     private static int ForegroundPid()
     {
@@ -32,16 +35,39 @@ internal sealed class LocalInput(Receiver receiver) : IDisposable
     public KeyState Read(KeyLayout layout, bool showKeys)
     {
         if (!Allowed()) { Suspend(); return default; }
+        if (!active) receiver.Log?.Info("HUD", $"Input enabled layout={layout}");
         active = true;
-        wheel ??= new WheelInput(Allowed, receiver.Journal.Groups);
-        bool pulse = wheel?.Update(layout) ?? false;
+        wheel ??= new WheelInput(Allowed, receiver.Journal.Groups, receiver.Log);
+        bool pulse = wheel.Update(layout);
+        if (failed != wheel.Failed)
+        {
+            failed = wheel.Failed;
+            receiver.Log?.Info("Input", failed ? "Mouse registration failed" : "Mouse registration restored", failed ? "WARN" : "INFO");
+        }
+        // 仅复用练习键位白名单。鼠标按键由原始输入回调记录。
+        if (receiver.Log is { } log && Allowed())
+        {
+            int mask = JumpBindings.Mask(KeyLayout.Standard, Down, false);
+            long now = Environment.TickCount64;
+            for (int i = 0; i < Keys.Length; i++)
+            {
+                if (i is 4 or 5 || ((mask ^ lastMask) & (1 << i)) == 0) continue;
+                log.Detail("INPUT", $"ms={now} key={Keys[i]} state={((mask & (1 << i)) == 0 ? "UP" : "DOWN")} source=poll");
+            }
+            lastMask = mask;
+        }
         return showKeys ? new(layout, JumpBindings.Mask(layout, Down, pulse)) : default;
     }
 
     public void Suspend()
     {
         wheel?.Update(KeyLayout.Standard,false);
-        if (active) receiver.Journal.Groups.Break();
+        if (active)
+        {
+            receiver.Journal.Groups.Break();
+            receiver.Log?.Info("HUD", "Input suspended");
+            lastMask = 0;
+        }
         active = false;
     }
 

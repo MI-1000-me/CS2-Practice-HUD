@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Interop;
 using Microsoft.Win32;
 using PracticeHud.Core;
+using PracticeHud.Transport;
 
 namespace PracticeHud.Desktop;
 
@@ -37,12 +38,14 @@ internal sealed class WheelInput : IDisposable
     private KeyLayout _layout;
     private bool _registered;
     private long _retry;
-    public bool Failed => _layout != 0 && !_registered;
+    public bool Failed => !_registered;
     [DllImport("user32.dll")] private static extern int GetMessageTime();
     private readonly ShootingGroups groups;
-    public WheelInput(Func<bool> allowed, ShootingGroups groups)
+    private readonly DiagnosticLog? log;
+    public WheelInput(Func<bool> allowed, ShootingGroups groups, DiagnosticLog? log = null)
     {
         this.groups = groups;
+        this.log = log;
         _allowed = allowed; _window.AddHook(Read);
     }
     private readonly Func<bool> _allowed;
@@ -71,6 +74,14 @@ internal sealed class WheelInput : IDisposable
         {
             var now = Environment.TickCount64;
             long at = now - unchecked((int)now - GetMessageTime());
+            if (log != null && packet.ButtonFlags != 0)
+            {
+                if ((packet.ButtonFlags & 1) != 0) log.Detail("INPUT", $"ms={at} key=LMB state=DOWN");
+                if ((packet.ButtonFlags & 2) != 0) log.Detail("INPUT", $"ms={at} key=LMB state=UP");
+                if ((packet.ButtonFlags & 4) != 0) log.Detail("INPUT", $"ms={at} key=RMB state=DOWN");
+                if ((packet.ButtonFlags & 8) != 0) log.Detail("INPUT", $"ms={at} key=RMB state=UP");
+                if ((packet.ButtonFlags & 0x400) != 0) log.Detail("INPUT", $"ms={at} key=WHEEL delta={packet.ButtonData}");
+            }
             if ((packet.ButtonFlags & 1) != 0) groups.Mouse(true,at);
             if ((packet.ButtonFlags & 2) != 0) groups.Mouse(false,at);
             if ((packet.ButtonFlags & 0x400) != 0) _pulse.Push(_layout,packet.ButtonData,now);

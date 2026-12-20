@@ -25,6 +25,7 @@ public partial class WeaponLimits : UserControl
         try { receiver.Rules = WeaponSettings.Load(path, receiver.Rules); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
         {
+            receiver.Log?.Info("Config", "Weapon rules fallback", "WARN");
             Status.Text = "无法读取分界文件，已使用原配置。保存将替换该文件。";
         }
         Percent.Text = receiver.Rules.ReferencePercent.ToString(CultureInfo.InvariantCulture);
@@ -114,9 +115,10 @@ public partial class WeaponLimits : UserControl
         {
             WeaponSettings.Save(path,rules);
             receiver.Rules = rules;
+            receiver.Log?.Info("Config", "Weapon rules saved");
             Status.Text = "已保存，从下一枪开始生效。";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        { Status.Text = "保存失败，原判定规则仍然生效。"; }
+        { receiver.Log?.Info("Config", "Weapon rules save failed", "ERROR"); Status.Text = "保存失败，原判定规则仍然生效。"; }
     }
 }

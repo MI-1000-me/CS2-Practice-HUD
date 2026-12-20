@@ -8,7 +8,7 @@ namespace PracticeHud.Transport;
 
 [System.Runtime.Versioning.SupportedOSPlatform("windows")]
 
-internal sealed class WidgetBridge(HudCenter center)
+internal sealed class WidgetBridge(HudCenter center, DiagnosticLog? log = null)
 {
     // The registered package SID is tied to CS2PracticeHUD.Widget_9k1a1ht476yn0, not to a user
     // or version. Recheck before changing package identity.
@@ -36,12 +36,15 @@ internal sealed class WidgetBridge(HudCenter center)
 
     public async Task Serve(CancellationToken stop, string? name = null)
     {
+        bool warned = false;
         while (!stop.IsCancellationRequested)
         {
             try
             {
                 await using var server = Open(name);
                 await server.WaitForConnectionAsync(stop);
+                warned = false;
+                log?.Info("Widget", "Display pipe connected");
                 HudFrame? last = null;
                 long sent = -1;
                 while (!stop.IsCancellationRequested)
@@ -61,6 +64,9 @@ internal sealed class WidgetBridge(HudCenter center)
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { return; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
+                if (!warned && !stop.IsCancellationRequested)
+                    log?.Info("Widget", $"Display pipe unavailable reason={ex.GetType().Name}", "WARN");
+                warned = true;
                 await Task.Delay(350, stop);
             }
         }

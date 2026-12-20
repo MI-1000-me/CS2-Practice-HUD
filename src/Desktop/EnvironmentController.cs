@@ -17,9 +17,11 @@ internal sealed class EnvironmentController
     public event Action<Action>? ExitAndLaunch;
     public ObservableCollection<string> Entries { get; } = new();
 
-    public EnvironmentController(string dir,bool isolated)
+    private readonly PracticeHud.Transport.DiagnosticLog? diagnostics;
+    public EnvironmentController(string dir,bool isolated, PracticeHud.Transport.DiagnosticLog? diagnostics)
     {
         this.isolated=isolated;
+        this.diagnostics=diagnostics;
         var folder=Path.Combine(dir,"environment");
         pathFile=Path.Combine(folder,"install.txt");
         log=Path.Combine(dir,"logs","environment.log");
@@ -56,12 +58,17 @@ internal sealed class EnvironmentController
         { Entries[0]+="（日志仅保存在内存中）"; }
     }
 
+    internal void Failure(Exception error) =>
+        diagnostics?.Info("Environment", $"Operation failed reason={error.GetType().Name}", "ERROR");
+
     public void Inspect()
     {
         var next=isolated ? new ModeView(new(new(null,null,"模拟环境未安装 CS2。")),false,false,null) :
             service.Inspect(manual);
         if(next==View) return;
         View=next;
+        diagnostics?.Info("Environment", $"Detected mode={View.Current.Mode} blocked={View.Current.Blocked != null}",
+            View.Current.Blocked != null ? "WARN" : "INFO");
         Log($"{Name(View.Current.Mode)}  {View.Current.Blocked ?? View.Notice ?? "检测完成"}");
         Changed?.Invoke();
     }
@@ -80,6 +87,7 @@ internal sealed class EnvironmentController
     {
         if(isolated) return;
         View=service.Switch(before,target);
+        diagnostics?.Info("Environment", $"Switched mode={target}");
         Log($"已切换到{Name(target)}。"+(target==GameMode.Online ?
             "已暂停共享插件入口。" : "共享插件可能随 Metamod 加载。")+
             (View.Current.Bots ? "已恢复人机资源入口。" : ""));
@@ -93,6 +101,7 @@ internal sealed class EnvironmentController
         if(before.Current.Mode==GameMode.Online)
         {
             if(service.Inspect(manual)!=before) throw new InvalidOperationException("环境已变化，请重新检测。");
+            diagnostics?.Info("Launcher", "Online launch requested after shutdown");
             Log("准备退出宿主，复核后请求 Steam 启动联机配置。");
             ExitAndLaunch?.Invoke(()=>
             {
@@ -107,6 +116,7 @@ internal sealed class EnvironmentController
         else
         {
             launcher.Launch(before);
+            diagnostics?.Info("Launcher", "Practice launch requested");
             Log("已请求 Steam 启动本地练习。");
         }
     }

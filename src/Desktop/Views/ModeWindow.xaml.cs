@@ -58,6 +58,7 @@ internal partial class ModeWindow : Window
             var message=e is IOException or InvalidDataException or InvalidOperationException ?
                 e.Message : "操作失败，请检查文件权限、启动项或目录。";
             if(message.Contains('\\') || message.Contains('/')) message="文件操作失败，请检查权限、磁盘和占用情况。";
+            controller.Failure(e);
             controller.Log("操作未完成。"+message);
             Notice.Text=message;
         }

@@ -67,6 +67,33 @@ Check(Sample(0,0).Speed == 5 && At(1,0).Speed == 0, "horizontal only");
 var rules = new ScoringRules(true,new Dictionary<string,double> { ["test"] = 40 });
 Check(rules.Limit("weapon_test",200) == 40 && rules.Limit("other",200) == 68 &&
     new ScoringRules(false).Limit("other",200) == null, "manual or automatic threshold");
+foreach (var (speed, nextSpeed, expected) in new[] {
+    (0, 0, Verdict.Good), (0, 90, Verdict.Good), (90, 0, Verdict.Bad) })
+{
+    var jump = Start();
+    jump.Accept(At(7,140));
+    jump.Accept(At(9,speed));
+    jump.Accept(At(10,speed));
+    Shoot(jump,10,speed);
+    jump.Accept(At(11,nextSpeed,false));
+    Check(jump.Score.Last?.Verdict == expected && jump.Feedback?.Verdict == expected &&
+        jump.Score.Rate == (expected == Verdict.Good ? 100 : 0),
+        $"ground shot {speed} before jump {nextSpeed}");
+}
+var sameTickJump = Start();
+sameTickJump.Accept(At(7,140));
+sameTickJump.Accept(At(9,0));
+Shoot(sameTickJump,10,0);
+sameTickJump.Accept(At(10,90,false));
+sameTickJump.Accept(At(11,90,false));
+Check(sameTickJump.Score.Good == 1, "jump sample after fire on same tick");
+var landing = Start();
+landing.Accept(At(20,100,false));
+landing.Accept(At(21,100));
+Shoot(landing,21,100);
+landing.Accept(At(22,100));
+Check(landing.Score.Last?.Reason == "非地面或刚落地", "landing protection without previous fire");
+
 var analysis = Start();
 analysis.Accept(At(1,100));
 analysis.Accept(At(5,10));

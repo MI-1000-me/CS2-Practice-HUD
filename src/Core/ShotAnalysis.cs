@@ -24,6 +24,7 @@ internal sealed class ShotAnalysis(MotionHistory history)
 {
     private long previous = -1, airborne = -1000;
     private Shot? pending;
+    private long airborneAtFire;
     public Score Score { get; private set; } = new();
     public Assessment? Feedback { get; private set; }
     public event Action<Assessment>? Settled;
@@ -31,6 +32,9 @@ internal sealed class ShotAnalysis(MotionHistory history)
     public void Fire(Shot shot)
     {
         Settle();
+        // 曾经在结算时读取最新腾空 Tick，开枪后立即起跳会把上一枪误判为刚落地。
+        // 在开枪时保存落地保护所需的状态，后续腾空只影响之后的射击。
+        airborneAtFire = airborne;
         pending = shot;
     }
 
@@ -75,7 +79,7 @@ internal sealed class ShotAnalysis(MotionHistory history)
     private Assessment Evaluate(Shot shot)
     {
         var m = shot.Motion;
-        if (!m.Grounded || m.Tick - airborne < 3) return new(shot, Verdict.Excluded, "非地面或刚落地");
+        if (!m.Grounded || m.Tick - airborneAtFire < 3) return new(shot, Verdict.Excluded, "非地面或刚落地");
         if (previous >= 0 && m.Tick - previous < 16) return new(shot, Verdict.Excluded, "连续射击");
         if (shot.Limit is not double limit) return new(shot, Verdict.Excluded, "缺少速度分界");
 
@@ -85,7 +89,9 @@ internal sealed class ShotAnalysis(MotionHistory history)
             var s = history.At(i);
             long delta = m.Tick - s.Tick;
             if (delta > 64) break;
-            if (delta >= 0 && s.Tick > previous && s.Tick > airborne && s.Grounded && s.Speed >= limit)
+            // 起跳后的空中速度不能用来判断上一枪的地面速度是否跨过分界。
+            if (!s.Grounded) continue;
+            if (delta >= 0 && s.Tick > previous && s.Tick > airborneAtFire && s.Speed >= limit)
                 moved = true;
             if (delta is < -1 or > 1) continue;
             nearby = true;

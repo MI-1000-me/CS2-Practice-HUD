@@ -76,7 +76,10 @@ internal sealed class DiagnosticLog : IAsyncDisposable
             var temp = detail + ".new";
             Directory.CreateDirectory(Folder);
             File.WriteAllText(temp, "");
-            File.Move(temp, detail, true);
+            // Windows refuses overwrite-by-move while a ZIP snapshot holds the old file open.
+            // Replace keeps that handle on the old data. The first practice has no file to replace.
+            if (File.Exists(detail)) File.Replace(temp, detail, null);
+            else File.Move(temp, detail);
             trace = Open(detail);
         });
     }

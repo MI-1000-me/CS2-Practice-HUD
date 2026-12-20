@@ -136,6 +136,21 @@ class Test
                 await Task.Delay(400);
                 var console = (TextBox)((EnvironmentLog)ws.Content).FindName("ConsoleText");
                 Check(console.IsReadOnly && console.Text.Contains("[System/INFO]") && console.Text.Contains("[Environment/"), "runtime log connected");
+                var logView=(EnvironmentLog)ws.Content;
+                var filter=(TextBox)logView.FindName("Search");
+                var pause=(CheckBox)logView.FindName("Pause");
+                pause.IsChecked=true;
+                var original=console.Text;
+                filter.Text="environment/";
+                await Task.Delay(450);
+                Check(console.Text==original,"log pause preserves display");
+                pause.IsChecked=false;
+                await Task.Delay(450);
+                Check(console.Text.Contains("[Environment/") && !console.Text.Contains("[System/INFO]"),
+                    "log resumes with case-insensitive filter");
+                filter.Clear();
+                await Task.Delay(450);
+                Check(console.Text.Contains("[System/INFO]"),"reset log search");
                 Click((Button)tabs.Children[0]);
                 Click(Element<Button>("Theme"));
                 ItemsControl Rows()=>Find<ItemsControl>("Shots");

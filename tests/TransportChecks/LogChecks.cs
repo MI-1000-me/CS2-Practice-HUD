@@ -6,6 +6,13 @@ internal static class LogChecks
 {
     public static async Task Run(Action<bool,string> check)
     {
+        static string ReadActive(string file)
+        {
+            // The logger still has write access during these checks.
+            using var reader = new StreamReader(File.Open(file, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete));
+            return reader.ReadToEnd();
+        }
         using var temp = new TemporaryFolder();
         var root = temp.Path;
         var zip = Path.Combine(root, "diagnostics.zip");
@@ -39,6 +46,16 @@ internal static class LogChecks
         check(File.Exists(Path.Combine(folder,"latest.log.1")) && File.ReadAllText(detail)==saved, "startup rotates runtime only");
         await using (var log = new DiagnosticLog(root))
         {
+            // Hold an export-style handle across rotation even when compression is very fast.
+            using (var old = new StreamReader(File.Open(detail, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete)))
+            {
+                log.BeginPractice();
+                log.Detail("MOTION", $"tick={100}");
+                await log.ExportAsync(zip,new());
+                check(!log.Failed && old.ReadToEnd()==saved && ReadActive(detail).Contains("tick=100"),
+                    "open snapshot survives replacement while new trace is writable");
+            }
             var receiver = new Receiver("test", "test", log:log);
             Packet Event(Kind kind,int tick) => new(kind,tick,Environment.TickCount64,"test",X:95,
                 Grounded:true,Weapon:"ak47",MaxSpeed:200);
@@ -69,7 +86,7 @@ internal static class LogChecks
             tracer.End(run,LifeEnd.Disconnect,RunEnd.Interrupted,true);
             tracer.Begin(first with { Tick=90, Milliseconds=Environment.TickCount64 }, Guid.NewGuid(),new());
             await log.ExportAsync(zip,new());
-            check(File.ReadAllText(detail).Contains("[RECONNECT]") && File.ReadAllText(detail).Contains("tick=80"),
+            check(ReadActive(detail).Contains("[RECONNECT]") && ReadActive(detail).Contains("tick=80"),
                 "short same-map reconnect keeps previous segment");
             tracer.End(run,LifeEnd.Disconnect,RunEnd.Interrupted,true);
             tracer.Begin(first with { Tick=1, Milliseconds=Environment.TickCount64 }, Guid.NewGuid(),new());
@@ -81,7 +98,7 @@ internal static class LogChecks
             overloaded.Detail("MOTION", $"tick={7}");
             await overloaded.ExportAsync(zip,new());
             check(overloaded.Failed && overloaded.Recent().Any(line => line.Contains("Queue full")) &&
-                File.ReadAllText(detail).Length == 0, "overload reports loss and retains rotation and export");
+                ReadActive(detail).Length == 0, "overload reports loss and retains rotation and export");
         }
         saved = File.ReadAllText(detail);
         var blocked = new DiagnosticLog(detail);

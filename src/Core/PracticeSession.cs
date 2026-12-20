@@ -35,6 +35,7 @@ public sealed class PracticeSession
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (Map != null && Map != name)
             throw new InvalidOperationException("End the current map before switching.");
+        if (Map == null) analysis.ResetScore();
         Map = name;
     }
 

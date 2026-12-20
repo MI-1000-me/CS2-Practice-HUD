@@ -54,16 +54,16 @@ public sealed class Receiver
             finally
             {
                 peerPid = 0;
-                Reset(LifeEnd.Disconnect);
+                Reset(LifeEnd.Disconnect, stop.IsCancellationRequested ? RunEnd.Exit : RunEnd.Interrupted);
             }
             if (!stop.IsCancellationRequested) await Task.Delay(250, stop);
         }
     }
 
-    private void Reset(LifeEnd reason)
+    private void Reset(LifeEnd reason, RunEnd end = RunEnd.Interrupted, long? now = null)
     {
         session.EndLife(reason);
-        if (reason != LifeEnd.Death) Journal.End();
+        if (reason != LifeEnd.Death) Journal.End(end,now);
         state = new(session.Map, false, null, null) { Score = session.Score };
     }
 
@@ -90,7 +90,7 @@ public sealed class Receiver
             case Kind.Map when session.Map == null && !string.IsNullOrWhiteSpace(p.Map) && p.Map.Length <= 256:
                 session.ConfirmLocalMap(p.Map);
                 session.StartPractice();
-                Journal.Begin(p.Map);
+                Journal.Begin(p.Map,p.Milliseconds);
                 break;
             case Kind.Spawn when session.Map != null:
                 session.Spawn();
@@ -108,7 +108,7 @@ public sealed class Receiver
                 state = state with { LastShot = p, Score = session.Score, Feedback = session.Feedback };
                 return;
             case Kind.Death when session.Map != null: Reset(LifeEnd.Death); return;
-            case Kind.MapEnd: Reset(LifeEnd.MapEnd); return;
+            case Kind.MapEnd: Reset(LifeEnd.MapEnd,RunEnd.MapEnd,p.Milliseconds); return;
             case Kind.Inactive: Reset(LifeEnd.Disconnect); return;
             case Kind.Heartbeat when session.Map != null && !session.Alive: return;
             default: throw new InvalidDataException("Invalid transition");

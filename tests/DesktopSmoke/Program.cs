@@ -30,6 +30,12 @@ class Test
         {
             foreach (var file in Directory.GetFiles(folder,"*.owner")) File.Delete(file);
             File.Delete(Path.Combine(folder,"practice-v1.json"));
+            string runs = Path.Combine(folder,"practice-v1.runs");
+            if (Directory.Exists(runs))
+            {
+                foreach (var file in Directory.GetFiles(runs)) File.Delete(file);
+                Directory.Delete(runs);
+            }
             Directory.Delete(folder);
         }
     }

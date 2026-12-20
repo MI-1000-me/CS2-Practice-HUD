@@ -23,6 +23,8 @@ internal sealed class ShotAnalysis(MotionHistory history)
     public Assessment? Feedback { get; private set; }
     public event Action<Assessment>? Settled;
 
+    public void ResetScore() => Score = new();
+
     public void Fire(Shot shot)
     {
         Settle();
@@ -60,7 +62,7 @@ internal sealed class ShotAnalysis(MotionHistory history)
 
     private void Record(Assessment result)
     {
-        Score = Score with
+        if (result.Shot.Source != RatingSource.Verified) Score = Score with
         {
             Good = Score.Good + (result.Verdict == Verdict.Good ? 1 : 0),
             Bad = Score.Bad + (result.Verdict == Verdict.Bad ? 1 : 0),

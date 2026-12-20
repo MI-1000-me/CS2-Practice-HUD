@@ -1,40 +1,44 @@
+using System.Collections.Immutable;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace PracticeHud.Core;
 
-public sealed record ShotRow(int Number, string Weapon, double Speed, double? Limit, Verdict Verdict, string Reason);
+public enum RunEnd { Legacy, Active, MapEnd, Interrupted, Exit }
+public sealed record ShotRow(int Number, string Weapon, double Speed, double? Limit, Verdict Verdict, string Reason,
+    long? ElapsedMs = null, RatingSource Source = RatingSource.Legacy, WeaponTelemetry? Telemetry = null,
+    MovementFacts? Movement = null, int Group = 0, bool Inferred = true);
 public sealed record PracticeRun(Guid Id, string Map, DateTimeOffset Started, int Good, int Bad,
-    int Uncertain, int Excluded, IReadOnlyList<ShotRow> Shots)
+    int Uncertain, int Excluded, IReadOnlyList<ShotRow> Shots, RunEnd Status = RunEnd.Legacy,
+    long? DurationMs = null, int VerifiedGood = 0, int VerifiedBad = 0)
 {
-    [System.Text.Json.Serialization.JsonIgnore]
-    public double? Rate => Good + Bad == 0 ? null : 100d * Good / (Good + Bad);
+    [JsonIgnore] public int Total => Good + Bad + Uncertain + Excluded + VerifiedGood + VerifiedBad;
+    [JsonIgnore] public double? Rate => Good + Bad == 0 ? null : 100d * Good / (Good + Bad);
+    [JsonIgnore] public double? VerifiedRate => VerifiedGood + VerifiedBad == 0 ? null : 100d * VerifiedGood / (VerifiedGood + VerifiedBad);
 }
 
 public sealed record PracticeReport(PracticeRun? Current, IReadOnlyList<PracticeRun> History);
 
-// The receiver is the only writer. Published snapshots are never edited.
+// A single receiver publishes immutable snapshots. Insert shares the unchanged tree with earlier readers.
 public sealed class PracticeJournal
 {
-    private readonly string? path;
+    private readonly PracticeStore? store;
     private volatile PracticeReport report = new(null, []);
     public PracticeReport Report => report;
     private Task saving = Task.CompletedTask;
     public Task FlushAsync() => saving;
     private volatile string? warning;
     public string? Warning => warning;
+    private long started;
 
     public PracticeJournal(string? path = null)
     {
-        if (path == null || !File.Exists(path)) { this.path = path; return; }
+        if (path == null) return;
         try
         {
-            var rows = JsonSerializer.Deserialize<PracticeRun[]>(File.ReadAllBytes(path));
-            if (rows == null || rows.Any(r => r == null || string.IsNullOrWhiteSpace(r.Map)
-                || r.Shots is not { Count: > 0 and <= 200 } || r.Shots.Any(s => s == null || !Enum.IsDefined(s.Verdict))
-                || r.Good < 0 || r.Bad < 0 || r.Uncertain < 0 || r.Excluded < 0))
-                throw new JsonException();
-            report = new(null, rows.Take(30).ToArray());
-            this.path = path;
+            var disk = new PracticeStore(path);
+            report = new(null, disk.Load());
+            store = disk;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
@@ -42,46 +46,52 @@ public sealed class PracticeJournal
         }
     }
 
-    public void Begin(string map)
+    public void Begin(string map, long? now = null)
     {
         End();
-        report = report with { Current = new(Guid.NewGuid(), map, DateTimeOffset.Now, 0, 0, 0, 0, []) };
+        started = now ?? Environment.TickCount64;
+        report = report with { Current = new(Guid.NewGuid(), map, DateTimeOffset.Now, 0, 0, 0, 0,
+            ImmutableList<ShotRow>.Empty, RunEnd.Active) };
     }
 
     public void Add(Assessment result)
     {
         if (report.Current is not { } run) return;
         var shot = result.Shot;
-        var row = new ShotRow(run.Good + run.Bad + run.Uncertain + run.Excluded + 1,
-            shot.Weapon, shot.Motion.Speed, shot.Limit, result.Verdict, result.Reason);
+        var row = new ShotRow(run.Total + 1, shot.Weapon, shot.Motion.Speed, shot.Limit, result.Verdict,
+            result.Reason, Math.Max(0,(long)shot.Motion.Time.TotalMilliseconds - started),
+            shot.Source, shot.Telemetry, shot.Movement);
+        var verified = shot.Source == RatingSource.Verified;
+        int good = result.Verdict == Verdict.Good ? 1 : 0;
+        int bad = result.Verdict == Verdict.Bad ? 1 : 0;
         report = report with { Current = run with {
-            Good = run.Good + (result.Verdict == Verdict.Good ? 1 : 0),
-            Bad = run.Bad + (result.Verdict == Verdict.Bad ? 1 : 0),
+            Good = run.Good + (verified ? 0 : good), Bad = run.Bad + (verified ? 0 : bad),
+            VerifiedGood = run.VerifiedGood + (verified ? good : 0),
+            VerifiedBad = run.VerifiedBad + (verified ? bad : 0),
             Uncertain = run.Uncertain + (result.Verdict == Verdict.Uncertain ? 1 : 0),
             Excluded = run.Excluded + (result.Verdict == Verdict.Excluded ? 1 : 0),
-            Shots = run.Shots.Prepend(row).Take(200).ToArray()
+            Shots = ((ImmutableList<ShotRow>)run.Shots).Insert(0,row)
         }};
     }
 
-    public void End()
+    public void End(RunEnd reason = RunEnd.MapEnd, long? now = null)
     {
         if (report.Current is not { } run) return;
-        if (run.Shots.Count == 0) { report = report with { Current = null }; return; }
+        if (run.Total == 0) { report = report with { Current = null }; return; }
+        run = run with { Status=reason, DurationMs=Math.Max(0,(now ?? Environment.TickCount64)-started) };
         var history = report.History.Prepend(run).Take(30).ToArray();
         report = new(null, history);
-        if (path == null) return;
+        if (store == null) return;
         var previous = saving;
         saving = Task.Run(async () =>
         {
             await previous;
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-                await File.WriteAllBytesAsync(path + ".tmp", JsonSerializer.SerializeToUtf8Bytes(history));
-                File.Move(path + ".tmp", path, true);
+                store.Save(history);
                 warning = null;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
                 warning = "练习记录保存失败，请检查目录权限或磁盘空间。";
             }

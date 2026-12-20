@@ -135,9 +135,10 @@ Check(analysis.Records.Count == count+1 && analysis.Score.Uncertain == 3 &&
     analysis.Feedback == null && analysis.Score.Rate == 50,"death only once, no carryover");
 foreach(var reason in new[]{LifeEnd.MapEnd, LifeEnd.Disconnect})
 {
+    var settledBeforeEnd = analysis.Score;
     Shoot(analysis,250,100);
     analysis.EndLife(reason);
-    Check(analysis.Records.Count == count+1 && analysis.Score.Rate == 50,"drop pending on "+reason);
+    Check(analysis.Records.Count == count+1 && analysis.Score == settledBeforeEnd,"drop pending on "+reason);
     analysis.ConfirmLocalMap("test");
     analysis.StartPractice();
     analysis.Spawn();
@@ -219,12 +220,23 @@ try
     journal.Add(good);
     journal.Add(result with { Verdict = Verdict.Excluded });
     journal.Add(result with { Verdict = Verdict.Uncertain });
-    Check(saved.Shots.Count == 200 && saved.Shots[0].Number == 201 && saved.Bad == 201, "stable bounded snapshot");
+    Check(saved.Shots.Count == 201 && saved.Shots[0].Number == 201 && saved.Bad == 201, "stable untruncated snapshot");
     journal.End();
     await journal.FlushAsync();
     var loaded = new PracticeJournal(file).Report.History;
     Check(loaded.Count == 30 && loaded[^1].Map == "map2" && loaded[0].Map == "final", "30 latest practices survive restart");
     Check(loaded[0].Rate == 100d / 202 && loaded[0].Shots[0].Number == 204, "full rate independent of retained rows");
+    Check(loaded[0].Shots.Count == 204 && loaded[0].Shots[^1].Number == 1,"complete history over 200");
+    Check(Directory.GetFiles(Path.ChangeExtension(file,"runs"),"*.json").Length == 31,"30 files plus index");
+    var old = Path.ChangeExtension(file,"legacy.json");
+    File.WriteAllText(old,System.Text.Json.JsonSerializer.Serialize(new[]{
+        new PracticeRun(Guid.NewGuid(),"legacy",DateTimeOffset.Now,300,0,0,0,loaded[0].Shots.Take(200).ToArray()) }));
+    var migration = new PracticeJournal(old);
+    Check(migration.Report.History[0] is { Total:300, Shots.Count:200, Status:RunEnd.Legacy } &&
+        File.Exists(old),"partial v1 migration keeps backup");
+    File.Delete(old);
+    RemoveStore(old);
+    RemoveStore(file);
     File.WriteAllText(file,"bad");
     var damaged = new PracticeJournal(file);
     damaged.Begin("test");
@@ -233,7 +245,14 @@ try
     await damaged.FlushAsync();
     Check(damaged.Warning != null && File.ReadAllText(file) == "bad", "preserve damaged file");
 }
-finally { File.Delete(file); }
+finally { File.Delete(file); RemoveStore(file); }
+static void RemoveStore(string file)
+{
+    var directory = Path.ChangeExtension(file,"runs");
+    if (!Directory.Exists(directory)) return;
+    foreach(var child in Directory.GetFiles(directory)) File.Delete(child);
+    Directory.Delete(directory);
+}
 
 var weaponFile = Path.Combine(Path.GetTempPath(), $"weapons-{Guid.NewGuid():N}.json");
 try

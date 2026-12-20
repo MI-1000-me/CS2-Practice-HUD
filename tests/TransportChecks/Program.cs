@@ -75,7 +75,7 @@ using (var invalid = new MemoryStream(new byte[]{0xff,0xff,0xff,0x7f}))
     try { await Wire.Read(invalid, 1, default); throw new Exception(); }
     catch (InvalidDataException) { Console.WriteLine("PASS reject excessive frame size"); }
 }
-Assert(receiver.State.Score.Uncertain == 1 && receiver.State.Score.Rate == null, "death retained across map end");
+Assert(receiver.State.Score.Uncertain == 0 && receiver.Journal.Report.History[0].Uncertain == 1, "reset at next map, retain past death");
 var burst = new Receiver();
 Packet Moving(Kind k, int tick) => Make(k,tick) with {Grounded=true,X=95,Weapon="test",MaxSpeed=200};
 Packet[] sequence = [map, Make(Kind.Spawn), Moving(Kind.Sample, 3),
@@ -100,7 +100,7 @@ Assert(final.Score == burst.State.Score && final.Feedback == burst.State.Feedbac
 Assert(final.Fresh(sequence[^1].Milliseconds + 399) && !final.Fresh(sequence[^1].Milliseconds + 400),
     "sample freshness boundary");
 observed.Apply(Make(Kind.Inactive));
-Assert(observed.Journal.Report.History[0] is { Bad:1, Excluded:1, Rate:0 }, "archive on connection loss");
+Assert(observed.Journal.Report.History[0] is { Bad:1, Excluded:1, Rate:0, Status:RunEnd.Interrupted }, "archive on connection loss");
 Assert(!observed.State.Fresh(Environment.TickCount64) && observed.State.Feedback == null &&
     observed.State.Score == final.Score, "inactive clears feedback but preserves score");
 var rendered = display.Latest!.Frame with { SampleMs = Environment.TickCount64 };

@@ -9,13 +9,13 @@ namespace PracticeHud.ServerPlugin;
 public sealed class PracticeHudPlugin : BasePlugin
 {
     public override string ModuleName => "CS2 Practice HUD telemetry v3";
-    public override string ModuleVersion => "0.3.1";
+    public override string ModuleVersion => "0.3.2";
     public override string ModuleAuthor => "CS2 Practice HUD";
     private readonly Publisher publisher = new();
     private readonly CancellationTokenSource stop = new();
     private Publisher.Connection? link;
-    private string? map;
-    private int slot = -1, lastTick = -1;
+    private readonly MapLifecycle map = new();
+    private int slot = -1;
     private bool alive, ending;
     private long heartbeat;
 
@@ -27,18 +27,18 @@ public sealed class PracticeHudPlugin : BasePlugin
             Logger.LogWarning("Practice HUD disabled. Requires a local CS2 client launched with -insecure.");
             return;
         }
-        Logger.LogInformation("Practice HUD v3 ready. Waiting for desktop and local practice.");
+        Logger.LogInformation("Practice HUD {Version} (v3) ready. Waiting for desktop and local practice.", ModuleVersion);
         RegisterListener<Listeners.OnMapStart>(_ => { End(Kind.MapEnd); ending = false; });
-        RegisterListener<Listeners.OnMapEnd>(() => { ending = true; End(Kind.MapEnd); });
+        RegisterListener<Listeners.OnMapEnd>(OnMapEnd);
         RegisterListener<Listeners.OnTick>(Tick);
         RegisterEventHandler<EventPlayerDeath>((e, info) =>
         {
-            if (e.Userid is { IsValid:true, IsBot:false } player && player.Slot == slot) SetAlive(false);
+            if (!ending && map.Name != null && e.Userid is { IsValid:true, IsBot:false } player && player.Slot == slot) SetAlive(false);
             return HookResult.Continue;
         });
         RegisterEventHandler<EventPlayerSpawn>((e, info) =>
         {
-            if (e.Userid is { IsValid:true, IsBot:false } player && player.Slot == slot &&
+            if (!ending && map.Name != null && e.Userid is { IsValid:true, IsBot:false } player && player.Slot == slot &&
                 LocalPlayer(out _)?.Slot == slot) SetAlive(true);
             return HookResult.Continue;
         });
@@ -63,20 +63,28 @@ public sealed class PracticeHudPlugin : BasePlugin
         return local;
     }
 
-    private void Notify(Kind kind, string? name = null) =>
-        link?.Send(new Packet(kind, Server.TickCount, Environment.TickCount64, name));
+    private void OnMapEnd()
+    {
+        // 地图销毁时再读 Server.TickCount 曾导致原生访问冲突。这里只使用托管缓存。
+        ending = true;
+        End(Kind.MapEnd);
+    }
+
+    private void Notify(Kind kind) =>
+        link?.Send(new Packet(kind, map.LastTick, Environment.TickCount64));
 
     private void End(Kind reason)
     {
-        if (map != null) Notify(reason);
-        map = null;
+        var terminal = map.End(reason);
         alive = false;
-        slot = lastTick = -1;
+        slot = -1;
+        heartbeat = 0;
+        if (terminal != null) link?.Send(terminal);
     }
 
     private void SetAlive(bool value)
     {
-        if (map == null || alive == value) return;
+        if (map.Name == null || alive == value) return;
         alive = value;
         Notify(value ? Kind.Spawn : Kind.Death);
     }
@@ -92,22 +100,21 @@ public sealed class PracticeHudPlugin : BasePlugin
         }
         if (link == null || ending) return;
         int tick = Server.TickCount;
-        if (tick == lastTick) return;
+        if (tick == map.LastTick) return;
         var player = LocalPlayer(out _);
-        if (player == null || tick < 0 || string.IsNullOrWhiteSpace(Server.MapName))
+        var name = Server.MapName;
+        if (player == null || tick < 0 || string.IsNullOrWhiteSpace(name))
         {
             End(Kind.Inactive);
             return;
         }
-        if (map != null && (tick < lastTick || map != Server.MapName)) End(Kind.MapEnd);
-        if (map != null && slot != player.Slot) End(Kind.Inactive);
-        if (map == null)
+        if (map.Name != null && (tick < map.LastTick || map.Name != name)) End(Kind.MapEnd);
+        if (map.Name != null && slot != player.Slot) End(Kind.Inactive);
+        if (map.Observe(name, tick) is { } opened)
         {
-            map = Server.MapName;
             slot = player.Slot;
-            Notify(Kind.Map, map);
+            link.Send(opened);
         }
-        lastTick = tick;
         if (player.PlayerPawn.Value is not { IsValid:true } pawn ||
             pawn.LifeState != (byte)LifeState_t.LIFE_ALIVE)
         {
@@ -131,7 +138,7 @@ public sealed class PracticeHudPlugin : BasePlugin
 
     private HookResult Shot(EventWeaponFire e, GameEventInfo info)
     {
-        if (!alive || link == null || publisher.Current != link ||
+        if (ending || !alive || link == null || publisher.Current != link ||
             e.Userid is not { IsValid:true, IsBot:false } player || player.Slot != slot ||
             LocalPlayer(out _)?.Slot != slot || string.IsNullOrEmpty(e.Weapon))
             return HookResult.Continue;

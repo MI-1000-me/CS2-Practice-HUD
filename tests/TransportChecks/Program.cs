@@ -35,6 +35,23 @@ Assert(PracticeAddress.IsLoopback("loopback:123",out _) &&
     !PracticeAddress.IsLoopback("192.168.0.1",out _) &&
     !PracticeAddress.IsLoopback("0.0.0.0",out _) &&
     !PracticeAddress.IsLoopback(null,out _), "local address filter");
+// Regression: the local player spawned and died during map setup, before any movement sample.
+var lifecycle = new MapLifecycle();
+Assert(lifecycle.End(Kind.MapEnd)==null,"teardown before map confirmation is silent");
+var setup = new Receiver();
+setup.Apply(lifecycle.Observe("test",84)!);
+setup.Apply(Make(Kind.Spawn,132));
+setup.Apply(Make(Kind.Death,140));
+Assert(lifecycle.Observe("test",150)==null,"cache last tick even with no samples");
+var ended=lifecycle.End(Kind.MapEnd)!;
+Assert(ended is { Kind:Kind.MapEnd, Tick:150 } && lifecycle.LastTick==-1 && lifecycle.Name==null,
+    "map end uses cached tick and resets state");
+setup.Apply(ended);
+Assert(setup.State.Map==null && setup.Journal.Report.Current==null && setup.Journal.Report.History.Count==0,
+    "no samples or shots at teardown leaves no empty run");
+Assert(lifecycle.End(Kind.MapEnd)==null,"duplicate map end is silent");
+Assert(lifecycle.Observe("test",0) is { Kind:Kind.Map, Tick:0 } &&
+    lifecycle.End(Kind.Inactive) is { Kind:Kind.Inactive, Tick:0 },"map restart cannot reuse previous tick");
 var map = Make(Kind.Map) with { Map = "test" };
 var telemetry = new WeaponTelemetry(1,100,0.1f,0.002f,0.001f,0.15f,0.5f,0.1f,0.09f,1);
 using (var bytes = new MemoryStream())

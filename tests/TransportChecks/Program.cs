@@ -122,6 +122,64 @@ foreach (var invalid in new[] { rendered with { Keys=[new KeyTile("W","#FFFFFF")
     try { await RoundTrip(invalid); throw new Exception(); }
     catch (InvalidDataException) { Console.WriteLine("PASS reject invalid widget data"); }
 }
+// ST-03/04: keep engine ticks fixed while only wall-clock delivery changes.
+foreach (var delay in new[]{100,300,500})
+{
+    var queue=new Publisher.Connection();
+    var target=new Receiver();
+    foreach(var packet in new[]{Make(Kind.Map) with {Map="delay"},Make(Kind.Spawn),
+        Moving(Kind.Sample,3),Moving(Kind.Shot,3),Moving(Kind.Sample,4)}) queue.Send(packet);
+    queue.Queue.Writer.Complete();
+    using var wire=new MemoryStream();
+    await Publisher.Drain(queue,wire,default);
+    await Task.Delay(delay);
+    wire.Position=0;
+    try { await target.Receive(wire,default); } catch(EndOfStreamException) { }
+    Assert(target.Journal.Report.Current is { Total:1, Bad:1 }, $"delay {delay}ms retains exactly one settled shot");
+}
+var expired=new Publisher.Connection();
+expired.Send(Make(Kind.Shot) with { Milliseconds=Environment.TickCount64-751 });
+expired.Queue.Writer.Complete();
+using (var stale=new MemoryStream())
+{
+    try { await Publisher.Drain(expired,stale,default); throw new Exception("sent stale packet"); }
+    catch(IOException ex) { Assert(ex.Message=="Stale data" && stale.Length==0,"stale shot never written"); }
+}
+
+// ST-05/06: capacity boundary, preserve the prefix, never score a rejected shot.
+var full=new Publisher.Connection();
+full.Send(Make(Kind.Map) with {Map="full"});
+full.Send(Make(Kind.Spawn));
+for(int tick=1;tick<=252;tick++) full.Send(Moving(Kind.Sample,tick));
+full.Send(Moving(Kind.Shot,252));
+full.Send(Moving(Kind.Sample,253));
+full.Send(Moving(Kind.Shot,254));
+full.Send(Moving(Kind.Sample,255));
+using (var wire=new MemoryStream())
+{
+    try { await Publisher.Drain(full,wire,default); throw new Exception("overflow not reported"); }
+    catch(IOException ex) { Assert(ex.Message=="Queue full","overflow faults completed channel"); }
+    wire.Position=0;
+    var target=new Receiver();
+    try { await target.Receive(wire,default); } catch(EndOfStreamException) { }
+    Assert(target.State.Latest?.Tick==253 && target.State.LastShot?.Tick==252 &&
+        target.Journal.Report.Current is { Total:1,Bad:1 }, "overflow keeps 256-frame prefix without extra shot");
+}
+
+// A stalled pipe write must not outlive its frame indefinitely even if the peer stays open.
+var stalled=new Publisher.Connection();
+using(var sink=new BlockedWrite())
+using(var guard=new CancellationTokenSource(3000))
+{
+    stalled.Send(Make(Kind.Sample));
+    var writing=Publisher.Drain(stalled,sink,guard.Token);
+    await sink.Started.Task.WaitAsync(guard.Token);
+    for(int i=0;i<257;i++) stalled.Send(Make(Kind.Sample));
+    try { await writing; throw new Exception("stalled write returned success"); }
+    catch(Exception ex) when (ex is IOException or OperationCanceledException)
+    { Assert(ex is IOException { Message:"Pipe write timed out" } && !guard.IsCancellationRequested, "blocked writer terminates before external watchdog"); }
+}
+
 if (args.Contains("--offline")) return;
 var name = "HudTest." + Guid.NewGuid().ToString("N");
 var peer = Process.GetCurrentProcess().ProcessName;
@@ -151,11 +209,29 @@ try
     await Wait(() => host.State.Map == null,"map end");
     Begin();
     await Wait(() => host.State.Alive,"same map reload");
+    // Keep the initial low-speed spawn sample outside the adjacent-tick scoring window.
+    link.Send(Moving(Kind.Sample,3));
+    link.Send(Moving(Kind.Shot,3));
+    link.Send(Moving(Kind.Sample,4));
+    link.Send(Moving(Kind.Shot,5));
+    await Wait(() => host.State.LastShot?.Tick==5,"pending shot before pause");
     await Wait(() => host.State is {Map:null, Alive:false, Latest:null, Feedback:null},"silence timeout");
+    Assert(host.Journal.Report.History[0] is { Total:1, Bad:1, Status:RunEnd.Interrupted },
+        "timeout retains settled shot and drops pending shot");
     await Wait(() => plugin.Current != null && plugin.Current != link,"reconnect");
     link = plugin.Current!;
     Begin();
     await Wait(() => host.State.Latest != null,"fresh sync");
+    // ST-08/09: force a bad sequence of samples, then sync the same map again.
+    for (int n=0;n<3;n++)
+    {
+        link.Send(Make(Kind.Sample,1));
+        await Wait(()=>plugin.Current!=null && plugin.Current!=link,"reconnect after duplicate tick "+n);
+        link=plugin.Current!;
+        Begin();
+        await Wait(()=>host.State.Latest?.Tick==1 && host.State.Score.Bad==0 &&
+            host.Journal.Report.Current?.Total==0,"fresh same-map session "+n);
+    }
     link.Send(Make(Kind.Inactive));
     await Wait(() => host.State is {Map:null, Alive:false, Latest:null, Feedback:null},"local confirmation lost");
 }
@@ -196,5 +272,15 @@ if (OperatingSystem.IsWindows())
     {
         timeout.Cancel();
         try { await bridge; } catch (OperationCanceledException) { }
+    }
+}
+
+sealed class BlockedWrite : MemoryStream
+{
+    public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> bytes,CancellationToken token=default)
+    {
+        Started.TrySetResult();
+        await Task.Delay(Timeout.Infinite,token);
     }
 }

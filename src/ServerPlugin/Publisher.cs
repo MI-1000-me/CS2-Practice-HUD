@@ -51,10 +51,18 @@ internal sealed class Publisher
     internal static async Task Drain(Connection c, Stream pipe, CancellationToken token)
     {
         long sequence = 0;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         await foreach (var p in c.Queue.Reader.ReadAllAsync(token))
         {
-            if (Environment.TickCount64 - p.Milliseconds > 750) throw new IOException("Stale data");
-            await Wire.Write(pipe, ++sequence, p, token);
+            long age = Environment.TickCount64 - p.Milliseconds;
+            if (age < 0 || age > Wire.MaxAgeMs) throw new IOException("Stale data");
+            // Completing the queue cannot wake a pending pipe write. Bound it by the same
+            // freshness budget as the receiver. A partially written frame ends this connection.
+            deadline.CancelAfter(Wire.MaxAgeMs + 1 - (int)age);
+            try { await Wire.Write(pipe, ++sequence, p, deadline.Token); }
+            catch (OperationCanceledException ex) when (!token.IsCancellationRequested)
+            { throw new IOException("Pipe write timed out", ex); }
+            deadline.CancelAfter(Timeout.Infinite);
         }
     }
 }

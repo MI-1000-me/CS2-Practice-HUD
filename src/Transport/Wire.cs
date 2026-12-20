@@ -18,6 +18,7 @@ internal sealed record Frame(int Version, long Sequence, Packet Payload);
 internal static class Wire
 {
     public const string Name = "CS2PracticeHud.v3";
+    public const int MaxAgeMs = 750;
     private const int Limit = 4096;
 
     [DllImport("kernel32.dll")]

@@ -77,7 +77,7 @@ public sealed class Receiver
             if (session.Map != null) deadline.CancelAfter(1000);
             var p = await Wire.Read(pipe, seq, deadline.Token);
             if (p.Milliseconds < previous || p.Tick < 0 ||
-                Environment.TickCount64 - p.Milliseconds is < 0 or > 750)
+                Environment.TickCount64 - p.Milliseconds is < 0 or > Wire.MaxAgeMs)
                 throw new InvalidDataException("Stale packet");
             previous = p.Milliseconds;
             Apply(p);

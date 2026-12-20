@@ -102,7 +102,9 @@ public sealed class Receiver
             case Kind.Shot when session.Alive && !string.IsNullOrWhiteSpace(p.Weapon):
                 var motion = new MotionSample(p.Tick, TimeSpan.FromMilliseconds(p.Milliseconds),
                     new(p.X, p.Y, p.Z), p.Grounded);
-                session.Fire(new Shot(motion, p.Weapon, rules.Limit(p.Weapon, p.MaxSpeed)));
+                var active = rules;
+                var decision = new Cs2WeaponAccuracyModel(active).Evaluate(p.Weapon, p.MaxSpeed);
+                session.Fire(new Shot(motion, p.Weapon, decision.Limit, decision.Source, active.Policy));
                 state = state with { LastShot = p, Score = session.Score, Feedback = session.Feedback };
                 return;
             case Kind.Death when session.Map != null: Reset(LifeEnd.Death); return;

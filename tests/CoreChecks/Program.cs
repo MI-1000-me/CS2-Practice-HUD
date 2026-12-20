@@ -119,7 +119,7 @@ analysis.Accept(At(151,90));
 Check(analysis.Score.Last?.Verdict == Verdict.Excluded,"future movement cannot qualify a shot");
 Shoot(analysis,170,90,null);
 analysis.Accept(At(171,90));
-Check(analysis.Score.Last?.Verdict == Verdict.Excluded,"missing threshold");
+Check(analysis.Score.Last?.Verdict == Verdict.Uncertain,"missing threshold");
 Shoot(analysis,200,90,30,false);
 analysis.Accept(At(201,90,false));
 Shoot(analysis,202,90);
@@ -131,7 +131,7 @@ analysis.EndLife(LifeEnd.Death);
 analysis.EndLife(LifeEnd.Death);
 analysis.Spawn();
 analysis.Accept(At(231,100));
-Check(analysis.Records.Count == count+1 && analysis.Score.Uncertain == 2 &&
+Check(analysis.Records.Count == count+1 && analysis.Score.Uncertain == 3 &&
     analysis.Feedback == null && analysis.Score.Rate == 50,"death only once, no carryover");
 foreach(var reason in new[]{LifeEnd.MapEnd, LifeEnd.Disconnect})
 {
@@ -253,3 +253,20 @@ Check(csv.Contains("\"'=test\"") && csv.Contains("12.5,73.1,合格,\"a,\"\"b\"\"
 Check(WeaponNames.Keys.Count() == 34 && WeaponNames.Display("weapon_NEGEV") == "内格夫" &&
     WeaponNames.Display("sawedoff") == "截短霰弹枪", "Chinese weapon names");
 Check(csv.Contains("\"AK-47\"") && WeaponNames.Display("weapon_future") == "future", "export names and fallback");
+var movementHistory = new MotionHistory(32);
+movementHistory.TryAppend(At(1,100));
+var facts = MovementAnalyzer.Analyze(movementHistory, At(2,-20), -1,-1,new());
+Check(facts is { Kind:MovementKind.Braking, Acceleration:<0, DirectionChangeDegrees:180 }, "weapon-independent motion");
+var running = Start();
+running.Accept(At(1,20));
+Shoot(running,1,20);
+running.Accept(At(2,20));
+Check(running.Score.Last?.Verdict == Verdict.Excluded, "tolerated running is not a stop");
+Check(new ScoringRules(ReferencePercent:25).Limit("test",200)==50,"configurable reference");
+var early = Start();
+early.Accept(At(10,90));
+Shoot(early,10,90);
+early.Accept(At(11,90));
+Check(early.Score.Bad == 1, "full-speed early shot still fails");
+Check(MovementAnalyzer.Analyze(movementHistory, At(2,0),1,-1,new()).Kind == MovementKind.Stationary,
+    "prior attempt does not supply movement");

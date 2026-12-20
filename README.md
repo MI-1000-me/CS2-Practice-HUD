@@ -25,6 +25,8 @@ dotnet run --project tests/DesktopSmoke -c Release
 
 [4.8.1 使用说明与隔离验收](docs/environment-4.8.1.md)
 
+[开发者日志设计（待实现）](docs/logging.md)
+
 ## 训练仪表盘与复盘
 
 总览展示当前地图的练习数据，离开地图后显示最近一次有记录的练习。死亡复活继续累计，换图、断线或正常退出宿主时归档。没有结算记录的练习不会保存。趋势图只包含已归档的练习。

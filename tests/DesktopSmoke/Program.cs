@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using PracticeHud.Core;
@@ -13,11 +14,32 @@ using Forms=System.Windows.Forms;
 class Test
 {
     [STAThread]
-    static int Main()
+    static int Main(string[] args)
     {
-        var app = new App();
+        if (args.Length >= 2 && Guid.TryParseExact(args[1],"N",out var childId))
+            return InstanceChecks.Child(args[0], childId);
+        var id=Guid.NewGuid();
+        string folder=InstanceChecks.Folder(id);
+        Directory.CreateDirectory(folder);
+        try
+        {
+            InstanceChecks.Race(id);
+            return RunPanel(id);
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(folder,"*.owner")) File.Delete(file);
+            File.Delete(Path.Combine(folder,"practice-v1.json"));
+            Directory.Delete(folder);
+        }
+    }
+
+    static int RunPanel(Guid id)
+    {
+        var app = new App(InstanceChecks.Folder(id),InstanceChecks.Scope(id));
 
         app.InitializeComponent();
+        System.Diagnostics.Process successor=null;
         int result=1;
         app.Dispatcher.InvokeAsync(async () =>
         {
@@ -98,20 +120,41 @@ class Test
                 panel.Width=470;
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(columns.Orientation==Orientation.Vertical,"Stacked weapon groups");
+                var field=(TextBox)groups[0].Children.OfType<DockPanel>().First().Children[0];
+                field.Text="72.5";
                 panel.WindowState=WindowState.Minimized;
                 await Task.Delay(200);
-                menu.Items[0].PerformClick();
-                await Task.Delay(300);
+                await InstanceChecks.Repeat(id,false);
                 Check(panel.WindowState==WindowState.Normal,"Restore from minimized");
                 panel.Close();
                 Check(!panel.IsVisible && tray.Visible,"Close to tray");
+                await InstanceChecks.Repeat(id,true);
+                Check(!panel.IsVisible,"Game Bar duplicate stays silent");
+                await InstanceChecks.Repeat(id,false);
+                Check(panel.IsVisible && Find<StackPanel>("Fields")==columns && field.Text=="72.5",
+                    "Manual launch restores page and unsaved input");
+                panel.Close();
                 menu.Items[0].PerformClick();
                 Check(panel.IsVisible,"Reopen panel");
+                var runtime=(HudRuntime)typeof(App).GetField("hud",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(app)!;
+                runtime.Receiver.Journal.Begin("shutdown-test");
+                runtime.Receiver.Journal.Add(new Assessment(new Shot(new MotionSample(1,TimeSpan.Zero,new(0,0,0),true),"test",30),
+                    Verdict.Good,"test"));
+                var owner=(SingleInstanceManager)typeof(App).GetField("instance",BindingFlags.NonPublic|BindingFlags.Instance)!.GetValue(app)!;
+                owner.BeginExit();
+                successor=InstanceChecks.StartSuccessor(id);
                 result=0;
                 menu.Items[1].PerformClick();
             } catch(Exception ex){Console.WriteLine(ex); app.Shutdown(1);}
         },DispatcherPriority.ApplicationIdle);
         app.Run();
+        if (result==0)
+        {
+            using (successor)
+                if (!successor.WaitForExit(15000) || successor.ExitCode!=0)
+                    throw new Exception("Successor failed to load final history");
+            Console.WriteLine("PASS History flushed before restart");
+        }
         Console.WriteLine("App exited");
         return result;
     }

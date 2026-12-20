@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Threading;
@@ -11,6 +12,19 @@ namespace PracticeHud.Desktop;
 
 public partial class App : Application
 {
+    private readonly string dataDir;
+    private readonly string? testScope;
+    private SingleInstanceManager? instance;
+
+    public App() : this(Path.Combine(Environment.GetFolderPath(
+        Environment.SpecialFolder.LocalApplicationData), "CS2PracticeHud"), null) { }
+
+    internal App(string dataDir, string? testScope)
+    {
+        this.dataDir = dataDir;
+        this.testScope = testScope;
+    }
+
     private Forms.NotifyIcon? tray;
     private Forms.ContextMenuStrip? menu;
     private Icon? icon;
@@ -23,13 +37,31 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-        hud = new HudRuntime();
+        bool background = Array.IndexOf(e.Args, "--gamebar-host") >= 0;
+        try
+        {
+            instance = new SingleInstanceManager(testScope ?? "CS2PracticeHud.Desktop");
+            if (!instance.TryStart(background))
+            {
+                Shutdown();
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is TimeoutException or UnauthorizedAccessException or WaitHandleCannotBeOpenedException or IOException)
+        {
+            if (!background) MessageBox.Show("无法启动桌面宿主。\n" + ex.Message, "CS2 Practice HUD");
+            Shutdown(1);
+            return;
+        }
+
+        hud = new HudRuntime(dataDir, testScope);
         var receiver = hud.Receiver;
-        var panel = new MainWindow(receiver);
+        var panel = new MainWindow(receiver, dataDir);
         MainWindow = panel;
         var bridge = new WidgetBridge(hud.Center);
+        var widgetPipe = testScope == null ? null : testScope + ".Widget";
         listening = Task.WhenAll(Task.Run(() => receiver.Run(stop.Token)),
-            Task.Run(() => bridge.Serve(stop.Token)));
+            Task.Run(() => bridge.Serve(stop.Token, widgetPipe)));
         status.Tick += (_, _) =>
         {
             panel.UpdatePractice(receiver.Journal.Report, receiver.Journal.Warning);
@@ -44,10 +76,10 @@ public partial class App : Application
             if (exiting) return;
             args.Cancel = true;
             panel.Hide();
-            panel.ResetNavigation();
         };
         void OpenPanel()
         {
+            if (exiting) return;
             panel.Show();
             if (panel.WindowState == WindowState.Minimized)
                 SystemCommands.RestoreWindow(panel);
@@ -55,14 +87,15 @@ public partial class App : Application
         }
         menu = new Forms.ContextMenuStrip();
         menu.Items.Add("打开控制面板", null, (_, _) => OpenPanel());
-        menu.Items.Add("退出", null, (_, _) => { exiting = true; Shutdown(); });
+        menu.Items.Add("退出", null, (_, _) => { exiting = true; instance.BeginExit(); Shutdown(); });
         icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? SystemIcons.Application;
         tray = new Forms.NotifyIcon
         {
             Text = "CS2 Practice HUD", ContextMenuStrip = menu, Icon = icon, Visible = true
         };
         tray.MouseClick += (_, args) => { if (args.Button == Forms.MouseButtons.Left) OpenPanel(); };
-        if (Array.IndexOf(e.Args, "--gamebar-host") < 0) panel.Show();
+        instance.Listen(() => Dispatcher.InvokeAsync(OpenPanel));
+        if (!background) panel.Show();
     }
 
     protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
@@ -73,16 +106,25 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        status.Stop();
-        hud?.Dispose();
-        stop.Cancel();
-        try { listening?.GetAwaiter().GetResult(); }
-        catch (OperationCanceledException) { }
-        hud?.Receiver.Journal.FlushAsync().GetAwaiter().GetResult();
-        stop.Dispose();
-        tray?.Dispose();
-        menu?.Dispose();
-        icon?.Dispose();
-        base.OnExit(e);
+        exiting = true;
+        instance?.BeginExit();
+        try
+        {
+            status.Stop();
+            hud?.Dispose();
+            stop.Cancel();
+            try { listening?.GetAwaiter().GetResult(); }
+            catch (OperationCanceledException) { }
+            finally { hud?.Receiver.Journal.FlushAsync().GetAwaiter().GetResult(); }
+        }
+        finally
+        {
+            stop.Dispose();
+            tray?.Dispose();
+            menu?.Dispose();
+            icon?.Dispose();
+            instance?.Dispose();
+            base.OnExit(e);
+        }
     }
 }

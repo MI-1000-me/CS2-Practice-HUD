@@ -10,5 +10,5 @@
     <ApplicationIcon>Resources\PracticeHud.ico</ApplicationIcon>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../Transport/PracticeHud.Transport.csproj"/></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="Smoke"/><ProjectReference Include="../Transport/PracticeHud.Transport.csproj"/></ItemGroup>
 </Project>

@@ -18,15 +18,14 @@ internal sealed class HudRuntime : IDisposable
     internal Receiver Receiver { get; }
     internal HudCenter Center { get; }
 
-    public HudRuntime()
+    public HudRuntime(string dataDir, string? testScope)
     {
-        style = LoadStyle();
+        style = LoadStyle(dataDir);
         Center = new(style);
         var limits = new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);
         foreach (var pair in style.WeaponThresholds) limits[pair.Key] = pair.Value;
-        Receiver = new(new ScoringRules(style.AutoThreshold, limits),
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "CS2PracticeHud", "practice-v1.json"));
+        Receiver = new(testScope == null ? Wire.Name : testScope + ".Game", "cs2",
+            new ScoringRules(style.AutoThreshold, limits), Path.Combine(dataDir, "practice-v1.json"));
         input = new(Receiver);
         timer.Tick += Refresh;
         timer.Interval = TimeSpan.FromMilliseconds(200);
@@ -54,10 +53,9 @@ internal sealed class HudRuntime : IDisposable
         Center.Publish(state.Latest.Value, keys, state.Score, state.Feedback, Environment.TickCount64);
     }
 
-    private static HudStyle LoadStyle()
+    private static HudStyle LoadStyle(string dataDir)
     {
-        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "CS2PracticeHud", "config.json");
+        string path = Path.Combine(dataDir, "config.json");
         try
         {
             if (!File.Exists(path)) return new();

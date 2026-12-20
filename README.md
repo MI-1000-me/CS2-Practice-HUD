@@ -13,6 +13,8 @@ dotnet run --project tests/DesktopSmoke -c Release
 
 第一条启动面板。Ctrl+K 快速切换，Alt+1 至 Alt+8 直达页面。关闭窗口会隐藏面板，右键托盘图标可彻底退出。第二条在交互式 Windows 桌面运行独立测试实例，自动打开和关闭测试窗口。HTML 仅供设计参考。
 
+同一 Windows 用户只运行一个新版宿主。重复双击会还原原面板并保留当前页面及未保存的输入。Game Bar 使用 `--gamebar-host` 启动时保持后台运行。启动或退出交接最多等待 10 秒，超时后不会再打开一份历史文件。升级前请先从托盘退出所有旧版宿主，旧版没有单实例保护。
+
 [更新记录](CHANGELOG.md) · [模块通信与待讨论事项](docs/data-flow.md)
 
 ## 训练仪表盘与复盘

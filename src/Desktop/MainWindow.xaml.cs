@@ -21,14 +21,12 @@ public partial class MainWindow : Window
     private int selected;
     private bool light;
 
-    internal MainWindow(PracticeHud.Transport.Receiver receiver)
+    internal MainWindow(PracticeHud.Transport.Receiver receiver, string dataDir)
     {
         InitializeComponent();
         var home = new Overview();
         var details = new Overview(true);
-        views[1] = new WeaponLimits(receiver, System.IO.Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "CS2PracticeHud", "weapons-v1.json"));
+        views[1] = new WeaponLimits(receiver, System.IO.Path.Combine(dataDir, "weapons-v1.json"));
         views[2] = details;
         home.Navigate += index => { SelectPage(index); details.Latest(); };
         views[0] = home;
@@ -106,8 +104,6 @@ public partial class MainWindow : Window
         if (focus) ((Button)Tabs.Children[index]).Focus();
         Dispatcher.InvokeAsync(MeasureRail, System.Windows.Threading.DispatcherPriority.Loaded);
     }
-
-    internal void ResetNavigation() => SelectPage(0, false);
 
     private void ResizePanel(object sender, SizeChangedEventArgs e)
     {

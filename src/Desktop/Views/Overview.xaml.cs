@@ -19,6 +19,7 @@ public partial class Overview : UserControl
     {
         InitializeComponent();
         this.detail = detail;
+        Shots.AddHandler(ScrollViewer.ScrollChangedEvent,new ScrollChangedEventHandler(TableScrolled));
         if (detail)
         {
             Title.Text = "练习数据";
@@ -45,6 +46,7 @@ public partial class Overview : UserControl
     {
         if (!detail && (e.PreviousSize.Width < 720) != (ActualWidth < 720)) DrawTrend();
         Metrics.Columns = ActualWidth < 720 ? 3 : 5;
+        if (detail) Shots.MaxHeight = Math.Max(170,ActualHeight-370);
         Shots.FontSize = ActualWidth < 720 ? 12 : 14;
     }
 
@@ -60,6 +62,14 @@ public partial class Overview : UserControl
         // Keep focus and scrolling intact when only a different run receives new shots.
         if (previous != null && ReferenceEquals(previous,runs.FirstOrDefault(r=>r.Id==selected))) return;
         if (changedHistory && !detail) DrawTrend();
+        if (selected != null && runs.FirstOrDefault(r=>r.Id==selected) is { } live &&
+            (group != null || Offset > 0) && previous != null)
+        {
+            pinned ??= previous;
+            if (live.Total!=pinned.Total) RowHint.Text=group == null ? "有新记录，滚回顶部刷新" : "有新记录，返回分组查看";
+            UpdateTotals(live);
+            return;
+        }
         Render();
     }
 
@@ -87,13 +97,14 @@ public partial class Overview : UserControl
         }
     }
 
-    private int page, groupPage;
+    private double groupOffset,outerOffset,listOffset;
     private int? group;
+    private string groupTitle="";
+    private (int Start,int End) range;
     private PracticeRun? pinned;
-    private const int PageSize = 12;
     private int Index => Math.Max(0,Array.FindIndex(runs, r => r.Id == selected));
 
-    private void Cells(Grid grid, string[] fields, bool header)
+    private void Cells(Grid grid, string[] fields)
     {
         double[] widths = [1.5,1.65,1.1,1,1.2,1.85];
         for (int i=0;i<fields.Length;i++)
@@ -101,24 +112,36 @@ public partial class Overview : UserControl
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width=new GridLength(widths[i],GridUnitType.Star) });
             var cell = new TextBlock { Text=fields[i], TextWrapping=TextWrapping.Wrap,
                 Margin=new Thickness(3,0,3,0), VerticalAlignment=VerticalAlignment.Center };
-            if (header) cell.Style=(Style)FindResource("Note");
-            else if (fields[i] is "合格" or "不合格")
-                cell.SetResourceReference(ForegroundProperty,fields[i]=="合格" ? "Pass":"Fail");
+            cell.Style=(Style)FindResource("Note");
             Grid.SetColumn(cell,i);
             grid.Children.Add(cell);
         }
     }
 
-    private void Row(string[] fields, Action? open=null)
+    internal sealed record Entry(string[] Fields,Action? Open)
     {
-        var grid = new Grid();
-        Cells(grid,fields,false);
-        var border = new Border { Child=grid, Padding=new Thickness(0,9,0,9), BorderThickness=new Thickness(0,1,0,0) };
-        border.SetResourceReference(Border.BorderBrushProperty,"Line");
-        if (open == null) { Shots.Items.Add(border); return; }
-        var button = new Button { Content=border, Style=(Style)FindResource("ReviewLink") };
-        button.Click += (_,_)=>open();
-        Shots.Items.Add(button);
+        public bool Interactive => Open != null;
+    }
+    private System.Collections.Generic.List<Entry> entries=new();
+    private void Row(string[] fields, Action? open=null) => entries.Add(new(fields,open));
+    private void EnterRow(object sender,RoutedEventArgs e) => ((Entry)((Button)sender).DataContext).Open?.Invoke();
+    internal ScrollViewer? TableScroll => Shots.Template?.FindName("RowsScroll",Shots) as ScrollViewer;
+    private double Offset => TableScroll?.VerticalOffset ?? 0;
+
+    private void TableScrolled(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.OriginalSource==TableScroll && e.VerticalChange<0 && e.VerticalOffset==0 && group==null && pinned!=null)
+        {
+            pinned=null;
+            Render();
+        }
+    }
+
+    private void UpdateTotals(PracticeRun? run)
+    {
+        int?[] counts = [run?.Good,run?.Bad,run?.Uncertain,run?.Excluded];
+        values[0].Text=Rate(run);
+        for (int i=0;i<counts.Length;i++) values[i+1].Text=counts[i]?.ToString() ?? "—";
     }
 
     private static string Clock(long? ms, bool precise=false)
@@ -129,7 +152,7 @@ public partial class Overview : UserControl
 
     private void Render()
     {
-        if (selected.HasValue && !runs.Any(r=>r.Id==selected)) { selected=null; group=null; page=0; }
+        if (selected.HasValue && !runs.Any(r=>r.Id==selected)) { selected=null; group=null; pinned=null; }
         var run = runs.ElementAtOrDefault(Index);
         bool list = selected == null;
         bool groups = !list && group == null;
@@ -143,68 +166,69 @@ public partial class Overview : UserControl
             $"{state}  ·  {run.Map}  ·  {run.Started.LocalDateTime:yyyy-MM-dd HH:mm:ss}  ·  训练参考" +
             (run.VerifiedRate is double rate ? $"  ·  验证急停率 {rate:F1}%" : "") +
             (run.Total > run.Shots.Count ? "  ·  旧版明细不完整" : "");
-        int?[] counts = [run?.Good,run?.Bad,run?.Uncertain,run?.Excluded];
-        values[0].Text=Rate(run);
-        for (int i=0;i<counts.Length;i++) values[i+1].Text=counts[i]?.ToString() ?? "—";
-
-        Shots.Items.Clear();
+        UpdateTotals(run);
+        entries=new();
         ColumnLabels.Children.Clear();
         ColumnLabels.ColumnDefinitions.Clear();
         RowsTitle.Text = list ? (detail ? "场次列表" : "最近 5 场") :
-            groups ? "射击分组" : group == 0 ? "旧版逐枪记录" : $"第 {group} 组 · 逐枪记录";
+            groups ? "射击分组" : group == 0 ? "旧版逐枪记录" : $"{groupTitle} · 逐枪记录";
         RowHint.Text = list ? "选择场次查看详情" : groups ? "点击查看逐枪记录 · u/s" : "速度与分界 · u/s";
         Cells(ColumnLabels,list ? ["地图","开始时间","时长","发数","急停率","状态"] :
             groups ? ["组号","武器","发数","首枪速度","首枪判定","分组依据"] :
-            ["枪次","相对时间","速度","分界","判定","来源 / 原因"],true);
-        // Older pages use the shared immutable snapshot. New shots update totals and exports
-        // immediately, but cannot push the row being read to another page.
-        if (list || page == 0 && (groups || groupPage == 0)) pinned = null;
-        else pinned ??= run;
+            ["枪次","相对时间","速度","分界","判定","来源 / 原因"]);
         var displayed = pinned ?? run;
-        if (pinned != null && pinned.Total != run!.Total) RowHint.Text = "有新记录，回首页刷新明细";
-        int size = detail ? PageSize : 5;
-        int skip = page*size;
-        bool more = false;
+        if (pinned != null && pinned.Total != run!.Total)
+            RowHint.Text = "有新记录，滚回顶部刷新";
+        Exclusions.Text = !list && run!.Excluded > 0
+            ? "排除共 " + run.Excluded + " 发  ·  " + string.Join("  ·  ",run.Shots
+                .Where(s=>s.Verdict==Verdict.Excluded).GroupBy(s=>s.Reason)
+                .OrderByDescending(g=>g.Count()).Select(g=>$"{g.Key} {g.Count()}"))
+            : "";
         if (list)
         {
-            foreach (var item in runs.Skip(skip).Take(size))
+            foreach (var item in runs.Take(detail ? runs.Length : 5))
                 Row([item.Map,item.Started.LocalDateTime.ToString("MM-dd HH:mm"),Clock(item.DurationMs),
                     item.Total.ToString(),Rate(item),(item.Total>item.Shots.Count ? "旧版明细不完整":ReviewLabels.Status(item.Status))+"  ›"],
                     ()=>{ if(detail) Open(item.Id); else Navigate?.Invoke(item.Id); });
-            more = runs.Length > skip + size;
         }
         else if (groups)
         {
             var rows = displayed!.Shots;
-            // Newest first. Only scan through the end of the requested page.
             for (int i=0; i<rows.Count;)
             {
-                if (Shots.Items.Count == size) { more=true; break; }
-                int start=i;
-                int id=rows[i++].Group;
-                while (i<rows.Count && rows[i].Group==id) i++;
-                if (skip-- > 0) continue;
-                var first=rows[i-1];
-                Row(id==0 ? ["未分组","—",(i-start).ToString(),"—","—","旧版明细  ›"] :
-                    [$"#{id}",WeaponNames.Display(first.Weapon),(i-start).ToString(),first.Speed.ToString("F1"),
-                    ReviewLabels.Result(first.Verdict),ReviewLabels.Input(first)+"  ›"],
-                    ()=>{ groupPage=page; group=id; Move(0); });
+                int start=i++;
+                while (i<rows.Count && BurstReview.Join(rows[i], rows[i-1])) i++;
+                int end=i;
+                var first=rows[end-1];
+                int id=first.Group;
+                bool merged=id!=rows[start].Group;
+                string label=merged ? $"#{id}–{rows[start].Group}" : $"#{id}";
+                Row(id==0 ? ["未分组","—",(end-start).ToString(),"—","—","旧版明细  ›"] :
+                    [label,WeaponNames.Display(first.Weapon),(end-start).ToString(),first.Speed.ToString("F1"),
+                    first.Verdict==Verdict.Excluded ? first.Reason : ReviewLabels.Result(first.Verdict),
+                    (merged ? "连射合并" : ReviewLabels.Input(first))+"  ›"],
+                    ()=>{
+                        groupOffset=Offset;
+                        outerOffset=Scroll.VerticalOffset;
+                        group=id;
+                        groupTitle=label;
+                        range=(start,end);
+                        pinned=displayed;
+                        Move(0);
+                    });
             }
         }
         else
         {
-            foreach (var s in displayed!.Shots.SkipWhile(s=>s.Group!=group).TakeWhile(s=>s.Group==group).Skip(skip).Take(size+1))
+            for (int i=range.Start;i<range.End;i++)
             {
-                if (Shots.Items.Count == size) { more=true; break; }
+                var s=displayed!.Shots[i];
                 Row([$"#{s.Number}",Clock(s.ElapsedMs,true),s.Speed.ToString("F1"),s.Limit?.ToString("F1") ?? "—",
                     ReviewLabels.Result(s.Verdict),ReviewLabels.Source(s.Source)+" · "+s.Reason]);
             }
         }
-        Empty.Visibility = Shots.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Pager.Visibility = detail && (page>0 || more) ? Visibility.Visible : Visibility.Collapsed;
-        PageLabel.Text = $"第 {page+1} 页";
-        Previous.IsEnabled = page>0;
-        Next.IsEnabled = more;
+        Shots.ItemsSource=entries;
+        Empty.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void Export(object sender, RoutedEventArgs e)
@@ -231,14 +255,26 @@ public partial class Overview : UserControl
         finally { Exports.IsEnabled = true; }
     }
 
-    internal void Open(Guid? id) { selected=id; group=null; pinned=null; ExportStatus.Text=""; Move(0); }
+    internal void Open(Guid? id)
+    {
+        listOffset=selected==null ? Offset : 0;
+        selected=id; group=null; pinned=null; ExportStatus.Text=""; Move(0);
+    }
     private void ShowDetails(object sender, RoutedEventArgs e) => Navigate?.Invoke(null);
-    private void PreviousPage(object sender, RoutedEventArgs e) => Move(page-1);
-    private void NextPage(object sender, RoutedEventArgs e) => Move(page+1);
     private void GoBack(object sender, RoutedEventArgs e)
     {
-        if (group != null) { group=null; Move(groupPage); }
-        else { int previous = Index/PageSize; selected=null; Move(previous); }
+        if (group != null)
+        {
+            group=null;
+            if (groupOffset==0) pinned=null;
+            Move(groupOffset,outerOffset);
+        }
+        else { selected=null; pinned=null; Move(listOffset); }
     }
-    private void Move(int target) { page=target; Render(); Scroll.ScrollToTop(); }
+    private void Move(double offset,double outer=0)
+    {
+        Render();
+        Scroll.ScrollToVerticalOffset(outer);
+        TableScroll?.ScrollToVerticalOffset(offset);
+    }
 }

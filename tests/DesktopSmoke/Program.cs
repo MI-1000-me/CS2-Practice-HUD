@@ -162,12 +162,15 @@ class Test
                 Click((Button)tabs.Children[0]);
                 Click(Element<Button>("Theme"));
                 ItemsControl Rows()=>Find<ItemsControl>("Shots");
-                void Enter(int row)=>Click((Button)Rows().Items[row]);
+                void Enter(int row) { panel.UpdateLayout(); ((Overview.Entry)Rows().Items[row]).Open!(); panel.UpdateLayout(); }
+                ScrollViewer Table() { panel.UpdateLayout(); return ((Overview)ws.Content).TableScroll!; }
+                void Bottom() { Table().ScrollToBottom(); panel.UpdateLayout(); }
+                void Top() { Table().ScrollToTop(); panel.UpdateLayout(); }
                 Enter(0);
                 Check(Rows().Items.Count==4 && Find<TextBlock>("Context").Text.Contains("de_mirage"),"Four mouse groups");
                 Capture("groups-test");
                 Enter(0);
-                Check(Rows().Items.Count==3 && Rows().Items[0] is Border,"Three shots inside group");
+                Check(Rows().Items.Count==3 && Rows().Items[0] is Overview.Entry {Interactive:false},"Three shots inside group");
                 Click(Element<Button>("Theme"));
                 Capture("details-test");
                 Click(Find<Button>("Back"));
@@ -177,11 +180,13 @@ class Test
                 journal.Begin("de_new");
                 update.Invoke(panel,new object[]{journal.Report,null});
                 Check(Find<TextBlock>("Context").Text.Contains("de_dust2"),"Keep selected run during update");
-                for (int page=1;page<=17;page++) Click(Find<Button>("Next"));
-                Check(Rows().Items.Count==1 && !Find<Button>("Next").IsEnabled,"205 groups paged");
-                Enter(0);
+                Bottom();
+                double offset=Table().VerticalOffset;
+                Check(Rows().Items.Count==205 && offset>0 && Rows().ItemContainerGenerator.ContainerFromIndex(0)==null,"205 groups virtualized and scrollable");
+                Capture("scroll-test");
+                Enter(204);
                 Click(Find<Button>("Back"));
-                Check(Rows().Items.Count==1 && Find<Button>("Previous").IsEnabled,"Restore group page");
+                Check(Rows().Items.Count==205 && Math.Abs(Table().VerticalOffset-offset)<1,"Restore group offset");
                 Click((Button)tabs.Children[0]);
                 Click(Find<Button>("Details"));
                 Check(Rows().Items.Count==11,"List includes active run");
@@ -197,18 +202,34 @@ class Test
                 }
                 MoreShots(0,13,false);
                 Enter(0);
-                Click(Find<Button>("Next"));
+                panel.Height=490;
+                Bottom();
                 MoreShots(13,14,false);
-                Check(Rows().Items.Count==1,"group page stable during live shots");
-                Click(Find<Button>("Previous"));
+                Check(Rows().Items.Count==13 && Table().VerticalOffset>0,"groups stable during live shots");
+                Top();
+                Check(Rows().Items.Count==14,"top refreshes pinned groups");
                 MoreShots(14,27,true);
                 Enter(0);
-                Click(Find<Button>("Next"));
+                Bottom();
                 MoreShots(27,28,false);
-                Check(Rows().Items.Count==1,"shot page stable during live burst");
-                Click(Find<Button>("Previous"));
-                Click(Find<Button>("Next"));
-                Check(Rows().Items.Count==2,"first page refreshes pinned rows");
+                Check(Rows().Items.Count==13 && Table().VerticalOffset>0,"shot view stable during live burst");
+                panel.Height=760;
+                var first=new ShotRow(1,"m4a1",15,76,Verdict.Good,"已停稳",100,Group:1,
+                    Telemetry:new WeaponTelemetry(0,225,null,null,null,.09f,null,null,null,1));
+                var next=first with {Number=2,ElapsedMs=194,Group=2,Verdict=Verdict.Excluded,Reason="连续射击"};
+                Check(BurstReview.Join(first,next) && !BurstReview.Join(first,next with {Weapon="ak47"}) &&
+                    !BurstReview.Join(first,next with {Verdict=Verdict.Good}),"merge only same weapon follow-ups");
+                var air=next with {Reason="非地面或刚落地",Telemetry=first.Telemetry! with {RecoilIndex=2}};
+                Check(BurstReview.Join(first,air) && !BurstReview.Join(first,air with {ElapsedMs=500}) &&
+                    !BurstReview.Join(first,air with {Telemetry=null}),"air burst requires cadence and recoil");
+                Click(Find<Button>("Back"));
+                Click(Find<Button>("Back"));
+                var burst=journal.Report.History[0] with { Good=1,Bad=0,Excluded=1,Shots=[next,first] };
+                update.Invoke(panel,new object[]{new PracticeReport(null,[burst]),null});
+                Enter(0);
+                Check(Rows().Items.Count==1 && Find<TextBlock>("Exclusions").Text.Contains("连续射击 1"),"burst summary and exclusion breakdown");
+                Enter(0);
+                Check(Rows().Items.Count==2,"merged row retains all shots");
                 Click(Find<Button>("Back"));
                 Click(Find<Button>("Back"));
                 var oldRun=journal.Report.History[0] with { Status=RunEnd.Legacy, Good=300,

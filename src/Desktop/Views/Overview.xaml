@@ -29,13 +29,16 @@
    </Setter>
   </Style>
  </UserControl.Resources>
+ <DockPanel>
+  <DockPanel x:Name="HistoryControls" DockPanel.Dock="Top" Margin="24,10,24,0" Visibility="Collapsed">
+   <Button x:Name="Back" Style="{StaticResource Action}" Content="返回场次" Click="GoBack"/>
+   <TextBlock x:Name="Exclusions" Style="{StaticResource Note}" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
+  </DockPanel>
  <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="24,12" MaxWidth="1320">
    <DockPanel>
     <Button x:Name="Details" DockPanel.Dock="Right" Style="{StaticResource Primary}" Content="查看练习数据   →" Click="ShowDetails" VerticalAlignment="Center"/>
-    <StackPanel x:Name="HistoryControls" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
-     <Button x:Name="Back" Style="{StaticResource Action}" Content="返回场次" Click="GoBack"/>
-    </StackPanel>
+
     <StackPanel>
      <TextBlock x:Name="Title" FontSize="24" FontWeight="SemiBold" Text="训练总览"/>
      <TextBlock x:Name="Context" Margin="0,5,8,0" Style="{StaticResource Note}" TextWrapping="Wrap"/>
@@ -72,15 +75,43 @@
      <StackPanel MinWidth="590">
       <Grid x:Name="ColumnLabels" Height="36"/>
       <TextBlock x:Name="Empty" Text="等待本地练习中的开枪记录" Style="{StaticResource Note}" Margin="0,24"/>
-      <ItemsControl x:Name="Shots"/>
+      <ItemsControl x:Name="Shots" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
+       <ItemsControl.Template>
+        <ControlTemplate TargetType="ItemsControl">
+         <ScrollViewer x:Name="RowsScroll" CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="True">
+          <VirtualizingStackPanel IsItemsHost="True"/>
+         </ScrollViewer>
+        </ControlTemplate>
+       </ItemsControl.Template>
+       <ItemsControl.ItemTemplate>
+        <DataTemplate>
+         <Button Style="{StaticResource ReviewLink}" Click="EnterRow" IsHitTestVisible="{Binding Interactive}" Focusable="{Binding Interactive}">
+          <Border Padding="0,9" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
+           <Grid>
+            <Grid.ColumnDefinitions>
+             <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="1.65*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.85*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="{Binding Fields[0]}" TextWrapping="Wrap" Margin="3,0" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Text="{Binding Fields[1]}" TextWrapping="Wrap" Margin="3,0" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" Text="{Binding Fields[2]}" TextWrapping="Wrap" Margin="3,0" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="3" Text="{Binding Fields[3]}" TextWrapping="Wrap" Margin="3,0" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="4" Text="{Binding Fields[4]}" TextWrapping="Wrap" Margin="3,0" VerticalAlignment="Center" x:Name="Result"/>
+            <TextBlock Grid.Column="5" Text="{Binding Fields[5]}" TextWrapping="Wrap" Margin="3,0" VerticalAlignment="Center"/>
+           </Grid>
+          </Border>
+         </Button>
+         <DataTemplate.Triggers>
+          <DataTrigger Binding="{Binding Fields[4]}" Value="合格"><Setter TargetName="Result" Property="Foreground" Value="{DynamicResource Pass}"/></DataTrigger>
+          <DataTrigger Binding="{Binding Fields[4]}" Value="不合格"><Setter TargetName="Result" Property="Foreground" Value="{DynamicResource Fail}"/></DataTrigger>
+         </DataTemplate.Triggers>
+        </DataTemplate>
+       </ItemsControl.ItemTemplate>
+      </ItemsControl>
      </StackPanel>
     </ScrollViewer>
    </Border>
-   <StackPanel x:Name="Pager" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10">
-    <Button x:Name="Previous" Style="{StaticResource Action}" Click="PreviousPage" Content="上一页"/>
-    <TextBlock x:Name="PageLabel" Margin="14,0" VerticalAlignment="Center"/>
-    <Button x:Name="Next" Style="{StaticResource Action}" Click="NextPage" Content="下一页"/>
-   </StackPanel>
+
   </StackPanel>
  </ScrollViewer>
+</DockPanel>
 </UserControl>

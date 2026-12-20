@@ -30,6 +30,7 @@ public sealed class PracticeJournal
     private volatile string? warning;
     public string? Warning => warning;
     private long started;
+    public ShootingGroups Groups { get; } = new();
 
     public PracticeJournal(string? path = null)
     {
@@ -49,6 +50,7 @@ public sealed class PracticeJournal
     public void Begin(string map, long? now = null)
     {
         End();
+        Groups.Break(newRun:true);
         started = now ?? Environment.TickCount64;
         report = report with { Current = new(Guid.NewGuid(), map, DateTimeOffset.Now, 0, 0, 0, 0,
             ImmutableList<ShotRow>.Empty, RunEnd.Active) };
@@ -58,9 +60,10 @@ public sealed class PracticeJournal
     {
         if (report.Current is not { } run) return;
         var shot = result.Shot;
+        var match = Groups.Match(shot.Weapon, (long)shot.Motion.Time.TotalMilliseconds);
         var row = new ShotRow(run.Total + 1, shot.Weapon, shot.Motion.Speed, shot.Limit, result.Verdict,
             result.Reason, Math.Max(0,(long)shot.Motion.Time.TotalMilliseconds - started),
-            shot.Source, shot.Telemetry, shot.Movement);
+            shot.Source, shot.Telemetry, shot.Movement, match.Group, match.Inferred);
         var verified = shot.Source == RatingSource.Verified;
         int good = result.Verdict == Verdict.Good ? 1 : 0;
         int bad = result.Verdict == Verdict.Bad ? 1 : 0;
@@ -77,6 +80,7 @@ public sealed class PracticeJournal
     public void End(RunEnd reason = RunEnd.MapEnd, long? now = null)
     {
         if (report.Current is not { } run) return;
+        Groups.Break();
         if (run.Total == 0) { report = report with { Current = null }; return; }
         run = run with { Status=reason, DurationMs=Math.Max(0,(now ?? Environment.TickCount64)-started) };
         var history = report.History.Prepend(run).Take(30).ToArray();

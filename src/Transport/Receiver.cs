@@ -63,7 +63,8 @@ public sealed class Receiver
     private void Reset(LifeEnd reason, RunEnd end = RunEnd.Interrupted, long? now = null)
     {
         session.EndLife(reason);
-        if (reason != LifeEnd.Death) Journal.End(end,now);
+        if (reason == LifeEnd.Death) Journal.Groups.Break();
+        else Journal.End(end,now);
         state = new(session.Map, false, null, null) { Score = session.Score };
     }
 

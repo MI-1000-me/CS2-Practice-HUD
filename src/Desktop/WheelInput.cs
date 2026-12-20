@@ -38,17 +38,20 @@ internal sealed class WheelInput : IDisposable
     private bool _registered;
     private long _retry;
     public bool Failed => _layout != 0 && !_registered;
-    public WheelInput(Func<bool> allowed)
+    [DllImport("user32.dll")] private static extern int GetMessageTime();
+    private readonly ShootingGroups groups;
+    public WheelInput(Func<bool> allowed, ShootingGroups groups)
     {
+        this.groups = groups;
         _allowed = allowed; _window.AddHook(Read);
     }
     private readonly Func<bool> _allowed;
-    public bool Update(KeyLayout layout)
+    public bool Update(KeyLayout layout, bool enable = true)
     {
         var next = layout & KeyLayout.Wheel;
         if (_layout != next) { _layout = next; _pulse.Clear(); _retry = 0; }
         var now = Environment.TickCount64;
-        bool enable = next != 0;
+        if (!enable) _pulse.Clear();
         if (_registered != enable && now >= _retry) {
             // RIDEV_INPUTSINK while practicing. Never suppress legacy mouse messages.
             var device = new Device { Page=1, Usage=2, Flags=enable ? 0x100u : 1u,
@@ -60,14 +63,21 @@ internal sealed class WheelInput : IDisposable
     }
     private IntPtr Read(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg != 0xFF || _layout == 0 || !_allowed()) return IntPtr.Zero;
+        if (msg != 0xFF || !_registered) return IntPtr.Zero;
+        if (!_allowed()) { groups.Break(); return IntPtr.Zero; }
         uint size = PacketSize;
         if (GetRawInputData(lParam,0x10000003,out var packet,ref size,HeaderSize) == PacketSize &&
-            packet.Header.Type == 0 && (packet.ButtonFlags & 0x400) != 0)
-            _pulse.Push(_layout,packet.ButtonData,Environment.TickCount64);
+            packet.Header.Type == 0)
+        {
+            var now = Environment.TickCount64;
+            long at = now - unchecked((int)now - GetMessageTime());
+            if ((packet.ButtonFlags & 1) != 0) groups.Mouse(true,at);
+            if ((packet.ButtonFlags & 2) != 0) groups.Mouse(false,at);
+            if ((packet.ButtonFlags & 0x400) != 0) _pulse.Push(_layout,packet.ButtonData,now);
+        }
         return IntPtr.Zero;
     }
-    public void Dispose() { Update(0); _window.RemoveHook(Read); _window.Dispose(); }
+    public void Dispose() { Update(0,false); _window.RemoveHook(Read); _window.Dispose(); }
 
     public static KeyLayout LoadLayout()
     {

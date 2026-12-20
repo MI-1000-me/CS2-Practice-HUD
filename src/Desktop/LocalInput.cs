@@ -28,17 +28,18 @@ internal sealed class LocalInput(Receiver receiver) : IDisposable
         return pid > 0 && pid == receiver.PeerPid;
     }
 
-    public KeyState Read(KeyLayout layout)
+    public KeyState Read(KeyLayout layout, bool showKeys)
     {
         if (!Allowed()) { Suspend(); return default; }
-        if ((layout & KeyLayout.Wheel) != 0) wheel ??= new WheelInput(Allowed);
+        wheel ??= new WheelInput(Allowed, receiver.Journal.Groups);
         bool pulse = wheel?.Update(layout) ?? false;
-        return new(layout, JumpBindings.Mask(layout, Down, pulse));
+        return showKeys ? new(layout, JumpBindings.Mask(layout, Down, pulse)) : default;
     }
 
     public void Suspend()
     {
-        wheel?.Update(KeyLayout.Standard);
+        wheel?.Update(KeyLayout.Standard,false);
+        receiver.Journal.Groups.Break();
     }
 
     public void Dispose() => wheel?.Dispose();

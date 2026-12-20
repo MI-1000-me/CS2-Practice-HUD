@@ -47,7 +47,7 @@ internal sealed class HudRuntime : IDisposable
         }
 
         layout ??= style.FollowJumpBindings && style.ShowKeys ? WheelInput.LoadLayout() : KeyLayout.Standard;
-        var keys = style.ShowKeys ? input.Read(layout.Value) : default;
+        var keys = input.Read(layout.Value,style.ShowKeys);
         state = Receiver.State;
         if (state.Latest == null || !input.Allowed()) { Center.Hide(); return; }
         Center.Publish(state.Latest.Value, keys, state.Score, state.Feedback, Environment.TickCount64);

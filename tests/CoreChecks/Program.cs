@@ -289,3 +289,15 @@ early.Accept(At(11,90));
 Check(early.Score.Bad == 1, "full-speed early shot still fails");
 Check(MovementAnalyzer.Analyze(movementHistory, At(2,0),1,-1,new()).Kind == MovementKind.Stationary,
     "prior attempt does not supply movement");
+var grouping = new ShootingGroups();
+grouping.Mouse(true,10);
+grouping.Mouse(false,240);
+grouping.Mouse(true,245);
+Check(grouping.Match("ak",20)==(1,false) && grouping.Match("ak",230)==(1,false),"hold groups delayed shots");
+Check(grouping.Match("ak",246)==(2,false),"quick release and click");
+Check(grouping.Match("mp9",250)==(3,false),"weapon splits hold");
+grouping.Break();
+Check(grouping.Match("mp9",260)==(4,true) && grouping.Match("mp9",290)==(4,true),"split on focus loss, mark inference");
+Check(grouping.Match("mp9",570)==(5,true),"distant fallback split");
+grouping.Break(true);
+Check(grouping.Match("mp9",580)==(1,true),"new run resets groups");

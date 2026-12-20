@@ -124,6 +124,14 @@ class Test
                 Click((Button)tabs.Children[0]);
                 Click(Find<Button>("Details"));
                 Check(Rows().Items.Count==11,"List includes active run");
+                var oldRun=journal.Report.History[0] with { Status=RunEnd.Legacy, Good=300,
+                    Shots=[new ShotRow(300,"ak47",10,70,Verdict.Good,"已停稳")] };
+                update.Invoke(panel,new object[]{new PracticeReport(null,[oldRun]),null});
+                Enter(0);
+                Check(Find<TextBlock>("Context").Text.Contains("旧版明细不完整"),"Partial legacy run marked");
+                Enter(0);
+                Check(Find<TextBlock>("RowsTitle").Text=="旧版逐枪记录","No synthetic mouse group for legacy shots");
+                update.Invoke(panel,new object[]{journal.Report,null});
                 Click(Element<Button>("Theme"));
                 panel.Width=470;
                 Click((Button)tabs.Children[0]);

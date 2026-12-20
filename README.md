@@ -21,13 +21,15 @@ dotnet run --project tests/DesktopSmoke -c Release
 
 总览展示当前地图的练习数据，离开地图后显示最近一次有记录的练习。死亡复活继续累计，换图、断线或正常退出宿主时归档。没有结算记录的练习不会保存。趋势图只包含已归档的练习。
 
-练习数据页可切换场次，导出当前选择或全部已有记录（含进行中的练习）为 UTF-8 CSV。每行对应一枪，同场的汇总值重复显示，按练习 ID 分组时只取一次。保留最近 30 场，每场最多保存最新 200 枪明细，汇总统计覆盖整场。历史文件为 `%LocalAppData%\CS2PracticeHud\practice-v1.json`。异常终止可能丢失尚未归档的练习。
+总览可直接进入最近 5 场。练习数据按「场次 → 射击分组 → 逐枪记录」查看，每页最多 12 行。一次按住左键期间的同武器射击归为一组，缺少输入时标为推断。分组只用于回顾，不改变逐枪统计。导出本场或全部时按点击时的快照写入 UTF-8 CSV，每行一枪。同场汇总值只需按练习 ID 取一次。
 
-设置页支持 34 把枪的独立速度分界。手动值单位为 u/s，低于分界才可能合格，保存后从下一枪生效，历史判定不变。留空或填 0 使用默认策略。自动策略根据开枪时武器模式的最大移速取 34%，关闭自动策略则排除未配置武器。此比例为训练参考，不保证实际射击精度。设置保存至同目录的 `weapons-v1.json`，首次未保存时沿用原配置。
+最近 30 场已结束练习保存在 `%LocalAppData%\CS2PracticeHud\practice-v1.runs\`。每场保存全部已结算记录。首次升级自动迁移同目录上一级的 `practice-v1.json`，原文件保留为备份。旧版仅留下最近 200 枪的场次会标注明细不完整，缺少的记录无法恢复。异常终止可能丢失尚未归档的练习。
+
+设置页支持 34 把枪的独立速度分界。手动值单位为 u/s，低于分界才可能合格，保存后从下一枪生效，历史判定不变。留空或填 0 使用默认策略。自动策略根据开枪时武器模式的最大移速乘以可配置比例（默认 34%），关闭自动策略后缺少分界的有效尝试记为不确定。此比例为训练参考，不保证实际射击精度。设置保存至应用数据目录的 `weapons-v1.json`，首次未保存时沿用原配置。
 
 ## 游戏内 HUD
 
-宿主已能逐枪评分、读取键位并在内存生成 HUD 显示快照。新版 [Game Bar 小组件](src/GameBarWidget) 已实现显示管道和绘制代码，尚未打包、安装和实机验证。单独启动面板不会显示游戏内 HUD。启动时只读 `%LocalAppData%\CS2PracticeHud\config.json`，无配置时使用默认值。游戏内 HUD 统计跨地图累积，随宿主退出清空，关闭面板仍继续处理。
+宿主已能逐枪评分、读取键位并在内存生成 HUD 显示快照。新版 [Game Bar 小组件](src/GameBarWidget) 已实现显示管道和绘制代码，尚未打包、安装和实机验证。单独启动面板不会显示游戏内 HUD。启动时只读 `%LocalAppData%\CS2PracticeHud\config.json`，无配置时使用默认值。游戏内 HUD 统计在每次确认新地图时重置，死亡复活保留，关闭面板仍继续处理。
 
 小组件编译需要 .NET 10 SDK 和本地 widget-kit（含 Xbox Game Bar SDK、CsWinRT 投影和 Windows SDK 引用程序集）。使用 `dotnet build src/GameBarWidget -c Release -p:Kit="本机 widget-kit 绝对路径"`。包清单是模板，不能直接部署。旧小组件使用不兼容的 v1 协议，历史安全报警仍待核查。
 
@@ -40,6 +42,8 @@ dotnet run --project tests/CoreChecks -c Release
 dotnet run --project tests/TransportChecks -c Release -- --offline
 dotnet run --project tests/TransportChecks -c Release
 ```
+
+游戏采集管道已升级到 v3，插件和桌面宿主需要同步升级，旧版 v2 插件不能连接。Game Bar 显示管道保持 v2。
 
 插件需 .NET 10 SDK，在能找到本机 CounterStrikeSharp API 的环境运行 `dotnet build src/ServerPlugin -c Release`。非默认路径用 `-p:CS2ApiDir="实际 API 目录"` 指定。构建不会安装插件。实机部署和联机环境隔离待验证。
 

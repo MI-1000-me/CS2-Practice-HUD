@@ -230,13 +230,17 @@ try
     Check(Directory.GetFiles(Path.ChangeExtension(file,"runs"),"*.json").Length == 31,"30 files plus index");
     var old = Path.ChangeExtension(file,"legacy.json");
     File.WriteAllText(old,System.Text.Json.JsonSerializer.Serialize(new[]{
-        new PracticeRun(Guid.NewGuid(),"legacy",DateTimeOffset.Now,300,0,0,0,loaded[0].Shots.Take(200).ToArray()) }));
+        new { Id=Guid.NewGuid(), Map="legacy", Started=DateTimeOffset.Now, Good=300, Bad=0, Uncertain=0, Excluded=0,
+            Shots=loaded[0].Shots.Take(200).Select(s=>new {s.Number,s.Weapon,s.Speed,s.Limit,s.Verdict,s.Reason}) } }));
     var exported = PracticeCsv.Format([loaded[0]]).Split(Environment.NewLine,StringSplitOptions.RemoveEmptyEntries);
     Check(exported.Length == 205 && exported[0].Contains("相对时间(ms)") && exported.Any(line=>line.Contains(",推断,")),
         "CSV exports all shots with grouping and relative time");
     var migration = new PracticeJournal(old);
     Check(migration.Report.History[0] is { Total:300, Shots.Count:200, Status:RunEnd.Legacy } &&
         File.Exists(old),"partial v1 migration keeps backup");
+    var migrated = new PracticeJournal(old).Report.History.Single();
+    Check(migrated.Shots.All(s=>s is { Group:0, ElapsedMs:null, Source:RatingSource.Legacy }) &&
+        PracticeCsv.Format([migrated]).Contains(",,,未记录,旧版,旧版,,否,"),"old rows never fabricate times or mouse presses");
     File.Delete(old);
     RemoveStore(old);
     RemoveStore(file);
@@ -304,3 +308,8 @@ Check(grouping.Match("mp9",260)==(4,true) && grouping.Match("mp9",290)==(4,true)
 Check(grouping.Match("mp9",570)==(5,true),"distant fallback split");
 grouping.Break(true);
 Check(grouping.Match("mp9",580)==(1,true),"new run resets groups");
+var separate = new PracticeJournal();
+separate.Begin("rates",0);
+separate.Add(good with { Shot=good.Shot with { Source=RatingSource.Verified } });
+separate.Add(result);
+Check(separate.Report.Current is { VerifiedRate:100, Rate:0, Total:2 }, "verified and reference rates stay separate");

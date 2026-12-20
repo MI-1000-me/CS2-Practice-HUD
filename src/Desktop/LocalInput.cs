@@ -14,6 +14,7 @@ internal sealed class LocalInput(Receiver receiver) : IDisposable
 
     private static bool Down(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
     private WheelInput? wheel;
+    private bool active;
 
     private static int ForegroundPid()
     {
@@ -31,6 +32,7 @@ internal sealed class LocalInput(Receiver receiver) : IDisposable
     public KeyState Read(KeyLayout layout, bool showKeys)
     {
         if (!Allowed()) { Suspend(); return default; }
+        active = true;
         wheel ??= new WheelInput(Allowed, receiver.Journal.Groups);
         bool pulse = wheel?.Update(layout) ?? false;
         return showKeys ? new(layout, JumpBindings.Mask(layout, Down, pulse)) : default;
@@ -39,7 +41,8 @@ internal sealed class LocalInput(Receiver receiver) : IDisposable
     public void Suspend()
     {
         wheel?.Update(KeyLayout.Standard,false);
-        receiver.Journal.Groups.Break();
+        if (active) receiver.Journal.Groups.Break();
+        active = false;
     }
 
     public void Dispose() => wheel?.Dispose();

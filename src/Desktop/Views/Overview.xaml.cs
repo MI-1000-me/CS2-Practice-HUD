@@ -187,6 +187,19 @@ public partial class Overview : UserControl
     internal ScrollViewer? TableScroll => Shots.Template?.FindName("RowsScroll",Shots) as ScrollViewer;
     private double Offset => TableScroll?.VerticalOffset ?? 0;
 
+    private void ScrollTableEdge(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        if (TableScroll is not { } table || Scroll.ScrollableHeight == 0) return;
+        bool atEdge = e.Delta > 0 ? table.VerticalOffset <= 0 : table.VerticalOffset >= table.ScrollableHeight;
+        if (!atEdge) return;
+        // The nested ScrollViewer otherwise consumes the wheel even when it cannot scroll.
+        Scroll.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+        {
+            RoutedEvent = MouseWheelEvent
+        });
+        e.Handled = true;
+    }
+
     private void TableScrolled(object sender, ScrollChangedEventArgs e)
     {
         if (e.OriginalSource != TableScroll) return;

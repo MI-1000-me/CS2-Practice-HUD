@@ -140,7 +140,7 @@
      <StackPanel>
       <Grid x:Name="ColumnLabels" Height="36"/>
       <TextBlock x:Name="Empty" Text="在标题栏选择本地练习，进入地图开枪后即可查看记录。" TextWrapping="Wrap" Style="{StaticResource Note}" Margin="0,24"/>
-      <ItemsControl x:Name="Shots" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
+      <ItemsControl x:Name="Shots" PreviewMouseWheel="ScrollTableEdge" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
        <ItemsControl.Template>
         <ControlTemplate TargetType="ItemsControl">
          <ScrollViewer x:Name="RowsScroll" CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="True">

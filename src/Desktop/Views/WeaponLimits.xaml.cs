@@ -17,8 +17,9 @@ public partial class WeaponLimits : UserControl
     private readonly string path;
     private readonly Dictionary<string,TextBox> boxes = new(StringComparer.OrdinalIgnoreCase);
 
-    private readonly Dictionary<string,double> speeds = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string,double> speeds = new(StringComparer.OrdinalIgnoreCase);
     private bool unreadable;
+    private PracticeReport? previewReport;
 
     public WeaponLimits(Receiver receiver, string path)
     {
@@ -49,22 +50,33 @@ public partial class WeaponLimits : UserControl
         Auto.Click += Edit;
         ChangedOnly.Click += Edit;
         Search.TextChanged += Edit;
-        IsVisibleChanged += (_,_) =>
+        IsVisibleChanged += async (_,_) =>
         {
             if (!IsVisible) return;
-            speeds.Clear();
-            var report = receiver.Journal.Report;
-            var runs = report.Current == null ? report.History : report.History.Prepend(report.Current);
-            foreach (var run in runs)
-            foreach (var shot in run.Shots)
-            {
-                if (shot.Telemetry?.MaxSpeed is not float speed || !float.IsFinite(speed) || speed <= 0) continue;
-                string key = shot.Weapon.StartsWith("weapon_",StringComparison.OrdinalIgnoreCase) ? shot.Weapon[7..] : shot.Weapon;
-                speeds.TryAdd(key, speed);
-            }
-            RefreshFields();
+            var snapshot = receiver.Journal.Report;
+            if (ReferenceEquals(snapshot, previewReport)) return;
+            previewReport = snapshot;
+            var samples = await System.Threading.Tasks.Task.Run(() => LatestSpeeds(snapshot));
+            if (!ReferenceEquals(snapshot, previewReport)) return;
+            speeds = samples;
+            RefreshFields(updateStatus:false);
         };
         RefreshFields();
+    }
+
+    private static Dictionary<string,double> LatestSpeeds(PracticeReport report)
+    {
+        var samples = new Dictionary<string,double>(StringComparer.OrdinalIgnoreCase);
+        var runs = report.Current == null ? report.History : report.History.Prepend(report.Current);
+        foreach (var run in runs)
+        foreach (var shot in run.Shots)
+        {
+            if (shot.Telemetry?.MaxSpeed is not float speed || !float.IsFinite(speed) || speed <= 0 ||
+                string.IsNullOrWhiteSpace(shot.Weapon)) continue;
+            string key = shot.Weapon.StartsWith("weapon_",StringComparison.OrdinalIgnoreCase) ? shot.Weapon[7..] : shot.Weapon;
+            samples.TryAdd(key, speed);
+        }
+        return samples;
     }
 
     private void Edit(object sender, RoutedEventArgs e) => RefreshFields();
@@ -76,7 +88,7 @@ public partial class WeaponLimits : UserControl
         double.TryParse(text.Trim(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value) &&
         double.IsFinite(value) && value >= 0;
 
-    private void RefreshFields()
+    private void RefreshFields(bool updateStatus = true)
     {
         string query = Search.Text.Trim();
         bool valid = Number(Percent.Text,out var percent) && percent is > 0 and <= 100;
@@ -105,6 +117,7 @@ public partial class WeaponLimits : UserControl
                 ? Visibility.Visible : Visibility.Collapsed;
         NoMatches.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
         CancelButton.IsEnabled = changes > 0;
+        if (!updateStatus) return;
         Status.Text = unreadable ? "无法读取分界文件，保存将替换该文件。" :
             !valid ? "百分比须大于 0 且不超过 100。" : changes > 0 ? $"{changes} 项未保存" : "";
     }

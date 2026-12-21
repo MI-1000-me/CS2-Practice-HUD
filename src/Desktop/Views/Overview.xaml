@@ -43,6 +43,41 @@
            BorderBrush="{DynamicResource Line}" TextChanged="FilterGroups"/>
   <CheckBox x:Name="BadOnly" Content="仅首枪不合格" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Click="FilterGroups"/>
  </WrapPanel>
+ <DockPanel x:Name="BurstPane" DockPanel.Dock="Left" Width="224" Margin="24,12,0,12" Visibility="Collapsed">
+  <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="射击分组" Margin="0,0,0,10"/>
+  <ListBox x:Name="BurstList" SelectionChanged="ChangeBurst" AutomationProperties.Name="切换射击分组"
+           ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingPanel.VirtualizationMode="Recycling"
+           Background="{DynamicResource Intro}" BorderBrush="{DynamicResource Line}" Foreground="{DynamicResource Ink}">
+   <ListBox.ItemContainerStyle>
+    <Style TargetType="ListBoxItem">
+     <Setter Property="Template">
+      <Setter.Value>
+       <ControlTemplate TargetType="ListBoxItem">
+        <Border x:Name="Row" Padding="10,8" Background="Transparent" BorderThickness="3,0,0,0">
+         <ContentPresenter/>
+        </Border>
+        <ControlTemplate.Triggers>
+         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/></Trigger>
+         <Trigger Property="IsSelected" Value="True">
+          <Setter TargetName="Row" Property="Background" Value="{DynamicResource Line}"/>
+          <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+         </Trigger>
+        </ControlTemplate.Triggers>
+       </ControlTemplate>
+      </Setter.Value>
+     </Setter>
+    </Style>
+   </ListBox.ItemContainerStyle>
+   <ListBox.ItemTemplate>
+    <DataTemplate>
+     <StackPanel>
+      <TextBlock Text="{Binding Primary}" Foreground="{DynamicResource Ink}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock Text="{Binding Summary}" Style="{StaticResource Note}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+     </StackPanel>
+    </DataTemplate>
+   </ListBox.ItemTemplate>
+  </ListBox>
+ </DockPanel>
  <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="24,12" MaxWidth="1320">
    <DockPanel>

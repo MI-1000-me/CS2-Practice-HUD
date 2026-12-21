@@ -44,8 +44,26 @@ public partial class Overview : UserControl
     {
         if (!detail && (e.PreviousSize.Width < 720) != (ActualWidth < 720)) DrawTrend();
         foreach (var value in values) value.FontSize = ActualWidth < 540 ? 21 : 30;
+        ArrangeReview();
+    }
+
+    private void ChangeBurst(object sender, SelectionChangedEventArgs e)
+    {
+        if (group != null && BurstList.SelectedItem is Entry entry)
+        {
+            entry.Open?.Invoke();
+            BurstList.ScrollIntoView(entry);
+        }
+    }
+
+    private void ArrangeReview()
+    {
+        bool split = group != null && ActualWidth >= 960;
+        if (split && BurstPane.Visibility != Visibility.Visible && BurstList.SelectedItem is Entry current)
+            Dispatcher.InvokeAsync(() => BurstList.ScrollIntoView(current));
+        BurstPane.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
         SizeTable();
-        bool compact = ActualWidth < 720;
+        bool compact = ActualWidth - (split ? BurstPane.Width + BurstPane.Margin.Left : 0) < 720;
         ColumnLabels.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         Shots.Tag = compact ? "Compact" : "Wide";
         Shots.FontSize = compact ? 13 : 14;
@@ -141,6 +159,7 @@ public partial class Overview : UserControl
             RowType.Burst => $"{Fields[2]} 发  ·  首枪 {Fields[3]} u/s",
             _ => $"速度 {Fields[2]}  ·  分界 {Fields[3]} u/s"
         };
+        public string Summary => $"{Fields[2]} 发  ·  {Fields[4]}";
         public bool Interactive => Open != null;
     }
     private System.Collections.Generic.List<Entry> entries=new();
@@ -187,7 +206,8 @@ public partial class Overview : UserControl
         bool list = selected == null;
         bool groups = !list && group == null;
         bool shots = group.HasValue;
-        SizeTable();
+        if (!shots) BurstList.ItemsSource = null;
+        ArrangeReview();
         if (detail && !shots) Title.Text = "练习数据";
         Totals.Visibility = shots ? Visibility.Collapsed : Visibility.Visible;
         FirstShot.Visibility = shots && group != 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -243,13 +263,19 @@ public partial class Overview : UserControl
                     shot.Weapon.Contains(query, StringComparison.OrdinalIgnoreCase))) continue;
                 bool merged=id!=rows[burst.Start].Group;
                 string label=merged ? $"#{id}–{rows[burst.Start].Group}" : $"#{id}";
+                int position = entries.Count;
                 Row(id==0 ? ["未分组","—",burst.Count.ToString(),"—","—","旧版明细  ›"] :
                     [label,WeaponNames.Display(first.Weapon),burst.Count.ToString(),first.Speed.ToString("F1"),
                     first.Verdict==Verdict.Excluded ? first.Reason : ReviewLabels.Result(first.Verdict),
                     (merged ? "连射合并" : ReviewLabels.Input(first))+"  ›"],
                     ()=>{
-                        groupOffset=Offset;
-                        outerOffset=Scroll.VerticalOffset;
+                        if (group == null)
+                        {
+                            groupOffset=Offset;
+                            outerOffset=Scroll.VerticalOffset;
+                            BurstList.ItemsSource=entries;
+                            BurstList.SelectedIndex=position;
+                        }
                         group=id;
                         groupTitle=label;
                         range=burst;

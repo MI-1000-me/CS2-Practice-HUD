@@ -170,9 +170,19 @@ class Test
                 Enter(0);
                 Check(Rows().Items.Count==4 && Find<TextBlock>("Context").Text.Contains("de_mirage"),"Four mouse groups");
                 Capture("groups-test");
+                var weaponFilter=Find<TextBox>("WeaponFilter");
+                weaponFilter.Text="AWP";
+                Check(Rows().Items.Count==0,"filter out other weapons");
+                weaponFilter.Text="ak47";
+                Check(Rows().Items.Count==4,"match weapon key");
+                weaponFilter.Clear();
                 Enter(0);
                 Check(Rows().Items.Count==3 && Rows().Items[0] is Overview.Entry {Interactive:false},"Three shots inside group");
                 Click(Element<Button>("Theme"));
+                var picker=Find<ListBox>("BurstList");
+                var originalTitle=Find<TextBlock>("Title").Text;
+                picker.SelectedIndex=1;
+                Check(picker.Items.Count==4 && Find<TextBlock>("Title").Text!=originalTitle,"switch bursts in place");
                 Capture("details-test");
                 Click(Find<Button>("Back"));
                 Click(Find<Button>("Back"));
@@ -239,9 +249,10 @@ class Test
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                     var header = Find<Grid>("ColumnLabels");
                     var content = (ContentPresenter)Rows().ItemContainerGenerator.ContainerFromIndex(0);
-                    var layout = (Grid)Rows().ItemTemplate.FindName(width<720 ? "Compact" : "Wide",content);
-                    Check(layout.IsVisible && header.IsVisible == (width>=720) &&
-                        (width<720 || Math.Abs(header.ActualWidth-layout.ActualWidth)<2) &&
+                    var layout = (Grid)Rows().ItemTemplate.FindName(width<800 ? "Compact" : "Wide",content);
+                    Check(Find<DockPanel>("BurstPane").IsVisible==(width==1240),"adaptive burst pane");
+                    Check(layout.IsVisible && header.IsVisible == (width>=800) &&
+                        (width<800 || Math.Abs(header.ActualWidth-layout.ActualWidth)<2) &&
                         Table().ScrollableWidth==0 && Find<Border>("FirstShot").IsVisible,
                         $"shot layout at {width}");
                 }

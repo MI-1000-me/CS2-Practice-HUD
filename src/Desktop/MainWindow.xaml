@@ -4,14 +4,14 @@
     WindowStartupLocation="CenterScreen" Background="{DynamicResource Chrome}"
     Foreground="{DynamicResource Ink}" FontSize="14" Language="zh-CN" FontFamily="Microsoft YaHei UI" TextOptions.TextRenderingMode="Grayscale"
     TextOptions.TextFormattingMode="Display" UseLayoutRounding="True"
-    PreviewKeyDown="Shortcut" StateChanged="StateChangedHandler" SizeChanged="ResizePanel">
+    StateChanged="StateChangedHandler" SizeChanged="ResizePanel">
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="36" ResizeBorderThickness="6" GlassFrameThickness="0" UseAeroCaptionButtons="False" CornerRadius="0"/>
   </WindowChrome.WindowChrome>
   <Grid x:Name="Root">
     <Grid x:Name="Shell">
       <Grid.RowDefinitions>
-        <RowDefinition Height="42"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="42"/>
         <RowDefinition/><RowDefinition Height="36"/>
       </Grid.RowDefinitions>
       <Border Background="{DynamicResource TitleBar}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
@@ -31,69 +31,42 @@
               <Control Focusable="False" Width="12" Height="12" Template="{StaticResource Icon.close-x}" />
             </Button>
           </StackPanel>
+          <Button x:Name="EnvironmentButton" DockPanel.Dock="Right" WindowChrome.IsHitTestVisibleInChrome="True"
+                  Style="{StaticResource Action}" Height="30" Margin="4,0,10,0" Padding="10,0"
+                  Click="ManageEnvironment" ToolTip="检测环境、切换本地练习或联机配置"/>
           <StackPanel x:Name="Brand" TextElement.FontFamily="Segoe UI" Orientation="Horizontal" VerticalAlignment="Center">
             <Control Focusable="False" Width="84" Height="21" Template="{StaticResource Icon.print-xxxy}" x:Name="Logo"/>
             <Rectangle x:Name="Rule" Width="1" Height="16" Margin="14,0" Fill="{DynamicResource Label}" Opacity=".24"/>
-            <TextBlock Text="CS2 Practice HUD" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <TextBlock x:Name="ProductName" Text="CS2 Practice HUD" FontWeight="SemiBold" VerticalAlignment="Center"/>
           </StackPanel>
         </DockPanel>
       </Border>
-      <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
-        <Grid x:Name="Navigation" Height="50">
-          <StackPanel x:Name="Print" Panel.ZIndex="1" IsHitTestVisible="False" Orientation="Horizontal" HorizontalAlignment="Right" TextElement.Foreground="{DynamicResource Quiet}">
+      <DockPanel Grid.Row="1">
+        <Border x:Name="Navigation" Width="174" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+          <DockPanel>
+            <Button x:Name="Fold" DockPanel.Dock="Top" Height="42" Click="ToggleNavigation" FontSize="17" Content="☰"/>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+              <StackPanel x:Name="Tabs" AutomationProperties.Name="主导航"/>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+        <Border Background="{DynamicResource Paper}">
+          <ContentControl x:Name="Workspace" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Focusable="False"/>
+        </Border>
+      </DockPanel>
+      <Border Grid.Row="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+        <DockPanel x:Name="Footer" TextElement.Foreground="{DynamicResource Quiet}" TextElement.FontSize="12">
+          <StackPanel x:Name="Print" DockPanel.Dock="Right" IsHitTestVisible="False" Orientation="Horizontal" HorizontalAlignment="Right" TextElement.Foreground="{DynamicResource Quiet}">
             <Control Focusable="False" Width="19" Height="19" Template="{StaticResource Icon.print-heart}" />
             <Control Focusable="False" Width="132" Height="16" Template="{StaticResource Icon.print-bars}" x:Name="Bars" Margin="11,0" Opacity=".83"/>
             <Control Focusable="False" Width="24" Height="18" Template="{StaticResource Icon.diamonds}" />
           </StackPanel>
-          <ScrollViewer x:Name="Rail" HorizontalContentAlignment="Left" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
-                        Focusable="False" ScrollChanged="Scrolled" PreviewMouseWheel="ScrollRail">
-            <StackPanel x:Name="Tabs" HorizontalAlignment="Left" Orientation="Horizontal" KeyDown="TabKeys" AutomationProperties.Name="主导航"/>
-          </ScrollViewer>
-          <Button x:Name="Prev" Width="32" HorizontalAlignment="Left" Click="PageRail" AutomationProperties.Name="向左滚动导航">
-            <Control Focusable="False" Width="18" Height="18" Template="{StaticResource Icon.next}" RenderTransformOrigin=".5,.5"><Control.RenderTransform><RotateTransform Angle="180"/></Control.RenderTransform></Control>
-          </Button>
-          <Button x:Name="Next" Width="32" HorizontalAlignment="Right" Click="PageRail" AutomationProperties.Name="向右滚动导航"><Control Focusable="False" Width="18" Height="18" Template="{StaticResource Icon.next}" /></Button>
-        </Grid>
-      </Border>
-      <Border Grid.Row="2" Background="{DynamicResource Paper}">
-        <ContentControl x:Name="Workspace" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Focusable="False"/>
-      </Border>
-      <Border Grid.Row="3" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
-        <DockPanel x:Name="Footer" TextElement.Foreground="{DynamicResource Quiet}" TextElement.FontSize="12">
-          <Button DockPanel.Dock="Right" Margin="0,2,-7,2" Padding="7,0" Click="OpenSwitcher" ToolTip="快速切换页面 (Ctrl+K)" AutomationProperties.Name="快速切换">
-            <StackPanel Orientation="Horizontal">
-              <Control Focusable="False" Width="18" Height="18" Template="{StaticResource Icon.keyboard}" />
-              <TextBlock Text="快速切换" Margin="8,0" VerticalAlignment="Center"/>
-              <Border Style="{StaticResource Hint}" Background="{DynamicResource Hover}"><TextBlock Text="Ctrl K"/></Border>
-            </StackPanel>
-          </Button>
-          <Button x:Name="EnvironmentButton" DockPanel.Dock="Right" VerticalAlignment="Center" Padding="8,4"
-                  Margin="4,0,8,0" Click="ManageEnvironment" ToolTip="检测或切换游戏环境" AutomationProperties.Name="游戏环境"/>
           <StackPanel Orientation="Horizontal">
             <Border Width="13" Height="13" CornerRadius="7" Background="{DynamicResource Hover}">
               <Ellipse Fill="{DynamicResource Quiet}" Width="7" Height="7"/>
             </Border>
             <TextBlock x:Name="GameStatus" Text="插件未连接" Margin="10,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
-        </DockPanel>
-      </Border>
-    </Grid>
-    <Grid x:Name="Overlay" Visibility="Collapsed" Background="#44000000" MouseLeftButtonDown="OutsideClick" KeyboardNavigation.TabNavigation="Cycle">
-      <Border Width="382" VerticalAlignment="Center" MaxHeight="{Binding ActualHeight,ElementName=Overlay}" CornerRadius="11"
-              Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
-        <DockPanel TextElement.FontSize="13">
-          <Border DockPanel.Dock="Top" Padding="18,11,15,11" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Line}">
-            <DockPanel TextElement.Foreground="{DynamicResource Label}">
-              <Button DockPanel.Dock="Right" Click="Dismiss" AutomationProperties.Name="关闭快速切换">
-                <Border Style="{StaticResource Hint}"><TextBlock Text="Esc"/></Border>
-              </Button>
-              <Control Focusable="False" Width="18" Height="18" Template="{StaticResource Icon.keyboard}" />
-              <TextBlock Margin="9,0" VerticalAlignment="Center" Text="快速切换"/>
-            </DockPanel>
-          </Border>
-          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-            <StackPanel x:Name="Choices" Margin="6"/>
-          </ScrollViewer>
         </DockPanel>
       </Border>
     </Grid>

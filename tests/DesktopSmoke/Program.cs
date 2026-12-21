@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Windows.Controls.Primitives;
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -139,26 +140,43 @@ class Test
                 Check(smallMode.Practice.IsEnabled && !smallMode.Online.IsEnabled && smallMode.Launch.IsEnabled,"compact online actions");
                 Capture("environment-light-test",smallMode);
                 smallMode.Close();
-                Click((Button)tabs.Children[6]);
+                Click((Button)tabs.Children[5]);
                 Check(ws.Content is EnvironmentLog && panel.Modes.Entries.Count>0,"environment log connected");
                 await Task.Delay(400);
-                var console = (TextBox)((EnvironmentLog)ws.Content).FindName("ConsoleText");
-                Check(console.IsReadOnly && console.Text.Contains("[System/INFO]") && console.Text.Contains("[Environment/"), "runtime log connected");
+                var console = (RichTextBox)((EnvironmentLog)ws.Content).FindName("ConsoleText");
+                string LogText()=>new System.Windows.Documents.TextRange(console.Document.ContentStart,console.Document.ContentEnd).Text;
+                Check(console.IsReadOnly && LogText().Contains("[System/INFO]") && LogText().Contains("[Environment/"), "runtime log connected");
                 var logView=(EnvironmentLog)ws.Content;
                 var filter=(TextBox)logView.FindName("Search");
                 var pause=(CheckBox)logView.FindName("Pause");
+                Check(filter.Background == logView.FindResource("Intro"), "search follows log theme");
                 pause.IsChecked=true;
-                var original=console.Text;
+                var original=LogText();
                 filter.Text="environment/";
                 await Task.Delay(450);
-                Check(console.Text==original,"log pause preserves display");
+                Check(LogText()==original,"log pause preserves display");
                 pause.IsChecked=false;
                 await Task.Delay(450);
-                Check(console.Text.Contains("[Environment/") && !console.Text.Contains("[System/INFO]"),
+                Check(LogText().Contains("[Environment/") && !LogText().Contains("[System/INFO]"),
                     "log resumes with case-insensitive filter");
                 filter.Clear();
                 await Task.Delay(450);
-                Check(console.Text.Contains("[System/INFO]"),"reset log search");
+                Check(LogText().Contains("[System/INFO]"),"reset log search");
+                var modules=(ComboBox)logView.FindName("Module");
+                modules.SelectedItem="Environment";
+                await Task.Delay(450);
+                Check(LogText().Contains("[Environment/") && !LogText().Contains("[System/INFO]"),"filter log module");
+                var follow=(CheckBox)logView.FindName("Follow");
+                follow.IsChecked=false;
+                string frozen=LogText();
+                panel.Modes.Failure(new IOException("Simulated log entry"));
+                await Task.Delay(450);
+                var latest=(Button)logView.FindName("Latest");
+                Check(LogText()==frozen && latest.IsVisible,"log stays fixed while reading");
+                Click(latest);
+                Check(LogText().Contains("Operation failed reason=IOException") && !LogText().Contains("[System/INFO]") &&
+                    follow.IsChecked==true,"catch up without clearing module filter");
+                modules.SelectedIndex=0;
                 Click((Button)tabs.Children[0]);
                 Click(Element<Button>("Theme"));
                 ItemsControl Rows()=>Find<ItemsControl>("Shots");
@@ -169,11 +187,51 @@ class Test
                 Enter(0);
                 Check(Rows().Items.Count==4 && Find<TextBlock>("Context").Text.Contains("de_mirage"),"Four mouse groups");
                 Capture("groups-test");
+                var weaponFilter=Find<TextBox>("WeaponFilter");
+                weaponFilter.Text="AWP";
+                Check(Rows().Items.Count==0,"filter out other weapons");
+                weaponFilter.Text="ak47";
+                Check(Rows().Items.Count==4,"match weapon key");
+                var goodButton=Find<ToggleButton>("ShowGood");
+                var badButton=Find<ToggleButton>("ShowBad");
+                var otherButton=Find<ToggleButton>("ShowOther");
+                void Toggle(ToggleButton button) {
+                    button.IsChecked = !button.IsChecked;
+                    button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                }
+                Check(goodButton.IsChecked==true && badButton.IsChecked==true && otherButton.IsChecked==false,"graded openings selected by default");
+                Toggle(goodButton);
+                Check(Rows().Items.Count==0,"only failures with weapon query");
+                Toggle(badButton);
+                Check(Rows().Items.Count==0 && Find<TextBlock>("Empty").Text.Contains("请选择"),"no categories selected");
+                Toggle(otherButton);
+                Check(Rows().Items.Count==0,"other excludes graded openings");
+                Toggle(goodButton);
+                Check(Rows().Items.Count==4,"combine other and good");
+                Click(Find<Button>("ClearFilters"));
+                Check(weaponFilter.Text=="" && goodButton.IsChecked==true && badButton.IsChecked==true && otherButton.IsChecked==false &&
+                    Rows().Items.Count==4,"clear both filters together");
                 Enter(0);
                 Check(Rows().Items.Count==3 && Rows().Items[0] is Overview.Entry {Interactive:false},"Three shots inside group");
                 Click(Element<Button>("Theme"));
+                var picker=Find<ListBox>("BurstList");
+                var originalTitle=Find<TextBlock>("Title").Text;
+                picker.SelectedIndex=1;
+                Check(picker.Items.Count==4 && Find<TextBlock>("Title").Text!=originalTitle,"switch bursts in place");
                 Capture("details-test");
+                double previousWidth=panel.Width;
+                panel.Width=470;
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Check(Find<StackPanel>("BurstStepper").IsVisible,"narrow burst controls");
+                Click(Find<Button>("PreviousBurst"));
+                Check(picker.SelectedIndex==0 && !Find<Button>("PreviousBurst").IsEnabled &&
+                    Find<TextBlock>("Title").Text==originalTitle,"step back to first filtered burst");
+                Click(Find<Button>("NextBurst"));
+                Check(picker.SelectedIndex==1,"step forward in compact view");
+                panel.Width=previousWidth;
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Click(Find<Button>("Back"));
+                Check(Rows().Items[1] is Overview.Entry { LastViewed:true },"return highlights last viewed burst");
                 Click(Find<Button>("Back"));
                 Check(Rows().Items.Count==10,"Return to run list");
                 Enter(1);
@@ -229,7 +287,22 @@ class Test
                 Enter(0);
                 Check(Rows().Items.Count==1 && Find<TextBlock>("Exclusions").Text.Contains("连续射击 1"),"burst summary and exclusion breakdown");
                 Enter(0);
-                Check(Rows().Items.Count==2,"merged row retains all shots");
+                Check(Rows().Items.Count==2 && Rows().Items[0] is Overview.Entry {First:true} entry &&
+                    entry.Fields[0].StartsWith("#1 ") && Find<TextBlock>("FirstVerdict").Text=="合格" &&
+                    Find<Border>("Totals").Visibility==Visibility.Collapsed,"merged row opens on first shot");
+                foreach (int width in new[]{470,720,1240})
+                {
+                    panel.Width=width;
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    var header = Find<Grid>("ColumnLabels");
+                    var content = (ContentPresenter)Rows().ItemContainerGenerator.ContainerFromIndex(0);
+                    var layout = (Grid)Rows().ItemTemplate.FindName(width<800 ? "Compact" : "Wide",content);
+                    Check(Find<DockPanel>("BurstPane").IsVisible==(width==1240),"adaptive burst pane");
+                    Check(layout.IsVisible && header.IsVisible == (width>=800) &&
+                        (width<800 || Math.Abs(header.ActualWidth-layout.ActualWidth)<2) &&
+                        Table().ScrollableWidth==0 && Find<Border>("FirstShot").IsVisible,
+                        $"shot layout at {width}");
+                }
                 Click(Find<Button>("Back"));
                 Click(Find<Button>("Back"));
                 var oldRun=journal.Report.History[0] with { Status=RunEnd.Legacy, Good=300,
@@ -237,8 +310,11 @@ class Test
                 update.Invoke(panel,new object[]{new PracticeReport(null,[oldRun]),null});
                 Enter(0);
                 Check(Find<TextBlock>("Context").Text.Contains("旧版明细不完整"),"Partial legacy run marked");
+                Check(Rows().Items.Count==0 && otherButton.IsChecked==false,"legacy hidden on opening a new run");
+                Toggle(otherButton);
+                Check(Rows().Items.Count==1,"other reveals legacy records");
                 Enter(0);
-                Check(Find<TextBlock>("RowsTitle").Text=="旧版逐枪记录","No synthetic mouse group for legacy shots");
+                Check(Find<Border>("FirstShot").Visibility==Visibility.Collapsed && Find<TextBlock>("RowsTitle").Text=="旧版逐枪记录","No synthetic mouse group for legacy shots");
                 update.Invoke(panel,new object[]{journal.Report,null});
                 Click(Element<Button>("Theme"));
                 panel.Width=470;
@@ -246,14 +322,21 @@ class Test
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(!Element<StackPanel>("Print").IsVisible && Find<Panel>("Bars").Children.Count==5,"Compact dashboard");
                 Capture("small-test");
+                Check(Element<Border>("Navigation").Width==54 && tabs.Children[7].IsVisible &&
+                    Element<Button>("EnvironmentButton").IsVisible,"compact navigation and mode switch");
                 panel.Width=1160;
-                Click((Button)tabs.Children[1]);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Click(Element<Button>("Fold"));
+                Check(Element<Border>("Navigation").Width==54,"manual collapse");
+                Click(Element<Button>("Fold"));
+                Check(Element<Border>("Navigation").Width==174,"manual expand");
+                Click((Button)tabs.Children[6]);
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 var columns=Find<StackPanel>("Fields");
-                Check(columns.Orientation==Orientation.Horizontal && columns.Children.Count==3,"Three weapon columns");
+                Check(columns.Orientation==Orientation.Horizontal && columns.Children.Count==3 && columns.Children.Cast<StackPanel>().All(c=>c.Width<=340),"Three weapon columns");
                 var groups=columns.Children.Cast<StackPanel>().ToArray();
                 var names=groups.SelectMany(g=>g.Children.OfType<DockPanel>())
-                    .Select(row=>((TextBlock)row.Children[1]).Text);
+                    .Select(row=>((TextBlock)row.Children[2]).Text);
                 Check(groups.Select(g=>g.Children.Count-1).SequenceEqual(new[]{10,13,11}) &&
                     names.Order().SequenceEqual(WeaponNames.Keys.Select(WeaponNames.Display).Order()),"All 34 weapons once");
                 Capture("weapons-test");
@@ -261,6 +344,11 @@ class Test
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(columns.Orientation==Orientation.Vertical,"Stacked weapon groups");
                 var field=(TextBox)groups[0].Children.OfType<DockPanel>().First().Children[0];
+                string saved=field.Text;
+                field.Text="invalid";
+                Check(field.BorderBrush==panel.FindResource("Fail"),"inline weapon validation");
+                Click(Find<Button>("CancelButton"));
+                Check(field.Text==saved,"discard unsaved limit");
                 field.Text="72.5";
                 panel.WindowState=WindowState.Minimized;
                 await Task.Delay(200);

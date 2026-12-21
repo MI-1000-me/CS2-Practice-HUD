@@ -32,7 +32,7 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="Button">
-          <Border Background="Transparent" Padding="{TemplateBinding Padding}"
+          <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
                   BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}">
             <ContentPresenter VerticalAlignment="Center"/>
           </Border>

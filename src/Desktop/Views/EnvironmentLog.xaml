@@ -4,8 +4,13 @@
  <DockPanel Margin="24,18">
   <TextBlock DockPanel.Dock="Top" Text="运行日志" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
   <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-   <TextBox x:Name="Search" Width="140" Padding="6,4" Margin="0,0,8,4" TextChanged="Filter"
+   <TextBox x:Name="Search" Foreground="{DynamicResource Ink}" Background="{DynamicResource Intro}"
+            CaretBrush="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" Width="140" Padding="6,4" Margin="0,0,8,4" TextChanged="Filter"
             ToolTip="搜索模块、等级或内容" AutomationProperties.Name="搜索运行日志"/>
+   <ComboBox x:Name="Level" SelectedIndex="0" SelectionChanged="Filter" AutomationProperties.Name="日志等级" Padding="6,4" Margin="0,0,8,4">
+    <ComboBoxItem Content="全部等级"/><ComboBoxItem Content="INFO"/><ComboBoxItem Content="WARN"/><ComboBoxItem Content="ERROR"/>
+   </ComboBox>
+   <ComboBox x:Name="Module" SelectedIndex="0" SelectionChanged="Filter" AutomationProperties.Name="日志模块" Padding="6,4" Margin="0,0,8,4" MinWidth="108"/>
    <Button Click="Folder" Content="打开日志目录" Padding="10,4" Margin="0,0,8,4"/>
    <Button x:Name="ExportButton" Click="Export" Content="导出诊断包" Padding="10,4" Margin="0,0,8,4"
            ToolTip="包含最近一局的移动、练习按键与射击记录，仅保存到本机"/>
@@ -13,10 +18,13 @@
   <WrapPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
    <CheckBox x:Name="Follow" Content="自动滚动" Foreground="{DynamicResource Ink}" IsChecked="True" Margin="0,0,14,4"/>
    <CheckBox x:Name="Pause" Content="暂停刷新" Foreground="{DynamicResource Ink}" Margin="0,0,14,4"/>
+   <Button Content="复制选中" Click="CopySelection" Padding="6,1" Margin="0,0,10,4"/>
+   <Button x:Name="Latest" Content="有新日志 ↓" Click="JumpToLatest" Visibility="Collapsed" Padding="6,1" Margin="0,0,10,4"
+           Foreground="{DynamicResource Ink}" ToolTip="取消暂停并回到最新日志，保留当前筛选"/>
    <TextBlock x:Name="Status" Text="最近 500 行 · 单局明细仅保存在文件中" TextWrapping="Wrap"/>
   </WrapPanel>
-  <TextBox x:Name="ConsoleText" FontFamily="Consolas" FontSize="13" IsReadOnly="True" Padding="10"
+  <RichTextBox x:Name="ConsoleText" IsUndoEnabled="False" ScrollViewer.ScrollChanged="ConsoleScrolled" FontFamily="Consolas" FontSize="13" IsReadOnly="True" Padding="10"
            Background="{DynamicResource Intro}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}"
-           HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="运行日志"/>
+           HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="运行日志"/>
  </DockPanel>
 </UserControl>

@@ -1,6 +1,6 @@
 # CS2 Practice HUD · Windows 桌面界面图集
 
-基于 [fa9e85a](https://github.com/MI-1000-me/CS2-Practice-HUD/commit/fa9e85a856a7ab95493a593a09ad15016ccec7ca) 的原生 WPF 界面，包含 34 组深浅色对照和一张系统托盘菜单。点击图片打开原尺寸。主窗口通常为 1240 × 760，窄窗口为 470 × 760。截图记录了当前布局，包括截断、空白和滚动位置。
+基于 [fa9e85a](https://github.com/MI-1000-me/CS2-Practice-HUD/commit/fa9e85a856a7ab95493a593a09ad15016ccec7ca) 的原生 WPF 界面，包含 34 组深浅色对照和一张系统托盘菜单。点击图片打开原尺寸。主窗口通常为 1240 × 760，窄窗口为 470 × 760。截图保留改版前的布局和滚动位置。新版 WPF 已移除快速切换弹窗并使用左侧导航，待 Windows 实机重新截图。
 
 [总览与设置](#main) · [fast](#fast) · [5e_aimhub](#aimhub) · [环境](#env) · [窄窗口](#small) · [空状态](#empty) · [占位页](#placeholder) · [托盘](#tray)
 

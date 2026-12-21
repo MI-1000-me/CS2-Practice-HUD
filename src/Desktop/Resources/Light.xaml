@@ -13,4 +13,5 @@
   <SolidColorBrush x:Key="PrimaryHover" Color="#343434"/>
   <SolidColorBrush x:Key="Pass" Color="#087047"/>
   <SolidColorBrush x:Key="Fail" Color="#BA2E35"/>
+  <SolidColorBrush x:Key="Caution" Color="#915300"/>
 </ResourceDictionary>

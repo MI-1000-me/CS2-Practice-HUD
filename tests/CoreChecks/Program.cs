@@ -1,3 +1,4 @@
+using PracticeHud.Desktop.Views;
 using PracticeHud.Core;
 
 static void Check(bool ok, string name)
@@ -498,3 +499,34 @@ clicks.Mouse(true,100);
 clicks.Mouse(false,100);
 Check(clicks.Match("ak",101)==(2,true) && clicks.Match("ak",102)==(2,true),
     "edge arriving in same millisecond breaks inference exactly once");
+
+var gallery = System.Text.Json.JsonSerializer.Deserialize<PracticeRun[]>(
+    File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "gallery.json")))!;
+foreach (var (mapName, expectedGroups) in new[] { ("fast",46), ("5e_aimhub",42) })
+{
+    var rows = gallery.Single(r => r.Map == mapName).Shots;
+    var bursts = BurstReview.Groups(rows).ToArray();
+    Check(bursts.Length == expectedGroups && bursts.Sum(b => b.Count) == rows.Count,
+        $"{mapName} gallery grouping and shot count");
+    Check(bursts.All(b => b.Chronological().Select(i => rows[i].Number)
+        .SequenceEqual(Enumerable.Range(rows[b.First].Number,b.Count))), $"{mapName} first shot to last");
+    if (mapName == "5e_aimhub")
+    {
+        var group88 = bursts.Single(b => rows[b.First].Group == 88);
+        Check(BurstReview.Matches(rows, group88, "m4a4", BurstReview.Results.Bad) &&
+            BurstReview.Matches(rows, group88, "M4A1", BurstReview.Results.Default) &&
+            !BurstReview.Matches(rows, group88, "AWP", BurstReview.Results.Bad), "burst matches display name and internal key");
+        Check(bursts.Any(b => rows[b.First].Verdict == Verdict.Good && !BurstReview.Matches(rows,b,"",BurstReview.Results.Bad)),
+            "bad-only omits successful first shots");
+        Check(bursts.All(b => BurstReview.Matches(rows,b,"",BurstReview.Results.Default) ==
+            (rows[b.First].Verdict is Verdict.Good or Verdict.Bad)), "default includes only graded openings");
+        Check(bursts.All(b => BurstReview.Matches(rows,b,"",BurstReview.Results.Other) ==
+            !BurstReview.Matches(rows,b,"",BurstReview.Results.Default)), "other complements graded openings");
+        ShotRow[] legacy = [rows[0] with { Weapon="ak47", Group=0 }, rows[group88.First] with { Group=0 }];
+        var old = BurstReview.Groups(legacy).Single();
+        Check(BurstReview.Matches(legacy,old,"AK-47",BurstReview.Results.Other) && !BurstReview.Matches(legacy,old,"",BurstReview.Results.Default),
+            "legacy weapon search never infers an opening verdict");
+        Check(group88.Count == 15 && rows[group88.First] is { Number:116, Verdict:Verdict.Bad } &&
+            rows[group88.Start].Number == 130, "group 88 opens with failed shot 116");
+    }
+}

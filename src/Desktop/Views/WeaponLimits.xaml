@@ -17,12 +17,12 @@
   </DockPanel>
   <ScrollViewer SizeChanged="ArrangeGroups" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <StackPanel>
-    <StackPanel x:Name="Fields" Orientation="Horizontal">
+    <StackPanel x:Name="Fields" HorizontalAlignment="Left" Orientation="Horizontal">
      <StackPanel x:Name="Pistols"/>
      <StackPanel x:Name="MidTier"/>
      <StackPanel x:Name="Rifles"/>
     </StackPanel>
-    <StackPanel x:Name="Extra" Visibility="Collapsed"/>
+    <StackPanel x:Name="Extra" HorizontalAlignment="Left" MaxWidth="340" Visibility="Collapsed"/>
    </StackPanel>
   </ScrollViewer>
  </DockPanel>

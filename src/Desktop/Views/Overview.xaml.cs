@@ -46,11 +46,18 @@ public partial class Overview : UserControl
     {
         if (!detail && (e.PreviousSize.Width < 720) != (ActualWidth < 720)) DrawTrend();
         Metrics.Columns = ActualWidth < 720 ? 3 : 5;
-        if (detail) Shots.MaxHeight = Math.Max(170,ActualHeight-370);
+        SizeTable();
         bool compact = ActualWidth < 720;
         ColumnLabels.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         Shots.Tag = compact ? "Compact" : "Wide";
         Shots.FontSize = compact ? 13 : 14;
+    }
+
+    private void SizeTable()
+    {
+        if (!detail) return;
+        double reserved = group == null ? 370 : group == 0 ? 215 : 295;
+        Shots.MaxHeight = Math.Max(170, ActualHeight - reserved);
     }
 
     internal void Update(PracticeReport next, string? warning)
@@ -83,6 +90,7 @@ public partial class Overview : UserControl
         Bars.Children.Clear();
         NoHistory.Visibility = report.History.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         int count = ActualWidth is > 0 and < 720 ? 5 : 10;
+        Bars.MaxWidth = Math.Max(1, Math.Min(count,report.History.Count)) * 112;
         TrendHint.Text = $"近 {count} 次  ·  从早到晚";
         foreach (var run in report.History.Take(count).Reverse())
         {
@@ -143,7 +151,9 @@ public partial class Overview : UserControl
     private void TableScrolled(object sender, ScrollChangedEventArgs e)
     {
         if (e.OriginalSource != TableScroll) return;
-        ColumnLabels.Width = e.ViewportWidth > 0 ? e.ViewportWidth : double.NaN;
+        // 表头在滚动容器外，仅扣除实际滚动条的宽度。
+        ColumnLabels.Margin = e.ViewportWidth > 0
+            ? new Thickness(0,0,Math.Max(0,Shots.ActualWidth-e.ViewportWidth),0) : default;
         if (e.VerticalChange<0 && e.VerticalOffset==0 && group==null && pinned!=null)
         {
             pinned=null;
@@ -170,6 +180,13 @@ public partial class Overview : UserControl
         var run = runs.ElementAtOrDefault(Index);
         bool list = selected == null;
         bool groups = !list && group == null;
+        bool shots = group.HasValue;
+        SizeTable();
+        if (detail && !shots) Title.Text = "练习数据";
+        Totals.Visibility = shots ? Visibility.Collapsed : Visibility.Visible;
+        FirstShot.Visibility = shots && group != 0 ? Visibility.Visible : Visibility.Collapsed;
+        Exports.Visibility = detail && !shots ? Visibility.Visible : Visibility.Collapsed;
+        ShotExport.Visibility = shots ? Visibility.Visible : Visibility.Collapsed;
         HistoryControls.Visibility = list ? Visibility.Collapsed : Visibility.Visible;
         Back.Content = groups ? "← 场次列表" : "← 射击分组";
         ExportCurrent.Visibility = list ? Visibility.Collapsed : Visibility.Visible;
@@ -185,15 +202,15 @@ public partial class Overview : UserControl
         ColumnLabels.Children.Clear();
         ColumnLabels.ColumnDefinitions.Clear();
         RowsTitle.Text = list ? (detail ? "场次列表" : "最近 5 场") :
-            groups ? "射击分组" : group == 0 ? "旧版逐枪记录" : $"{groupTitle} · 逐枪记录";
+            groups ? "射击分组" : group == 0 ? "旧版逐枪记录" : "逐枪记录";
         RowHint.Text = list ? "选择场次查看详情" : groups ? "点击查看逐枪记录 · u/s" : "速度与分界 · u/s";
         Cells(ColumnLabels,list ? ["地图","开始时间","时长","发数","急停率","状态"] :
             groups ? ["组号","武器","发数","首枪速度","首枪判定","分组依据"] :
             ["枪次","相对时间","速度","分界","判定","来源 / 原因"]);
         var displayed = pinned ?? run;
         if (pinned != null && pinned.Total != run!.Total)
-            RowHint.Text = "有新记录，滚回顶部刷新";
-        Exclusions.Text = !list && run!.Excluded > 0
+            RowHint.Text = shots ? "有新记录，返回分组查看" : "有新记录，滚回顶部刷新";
+        Exclusions.Text = groups && run!.Excluded > 0
             ? "排除共 " + run.Excluded + " 发  ·  " + string.Join("  ·  ",run.Shots
                 .Where(s=>s.Verdict==Verdict.Excluded).GroupBy(s=>s.Reason)
                 .OrderByDescending(g=>g.Count()).Select(g=>$"{g.Key} {g.Count()}"))
@@ -231,6 +248,15 @@ public partial class Overview : UserControl
         }
         else
         {
+            var head = displayed!.Shots[range.First];
+            Title.Text = group == 0 ? "未分组明细" : $"{groupTitle} · {WeaponNames.Display(head.Weapon)} · {range.Count} 发";
+            FirstVerdict.Text = ReviewLabels.Result(head.Verdict);
+            FirstVerdict.SetResourceReference(ForegroundProperty, head.Verdict switch
+            {
+                Verdict.Good => "Pass", Verdict.Bad => "Fail", _ => "Ink"
+            });
+            FirstSpeed.Text = head.Speed.ToString("F1");
+            FirstLimit.Text = head.Limit?.ToString("F1") ?? "—";
             foreach (int i in range.Chronological())
             {
                 var s=displayed!.Shots[i];
@@ -255,6 +281,7 @@ public partial class Overview : UserControl
         {
             var path = dialog.FileName;
             Exports.IsEnabled = false;
+            ExportStatus.Visibility = Visibility.Visible;
             ExportStatus.Text = "正在导出…";
             await System.Threading.Tasks.Task.Run(() => {
                 using var writer = new System.IO.StreamWriter(path, false, new System.Text.UTF8Encoding(true));
@@ -286,6 +313,7 @@ public partial class Overview : UserControl
     }
     private void Move(double offset,double outer=0)
     {
+        ExportStatus.Visibility = Visibility.Collapsed;
         Render();
         Scroll.ScrollToVerticalOffset(outer);
         TableScroll?.ScrollToVerticalOffset(offset);

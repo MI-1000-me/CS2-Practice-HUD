@@ -4,7 +4,8 @@
  <DockPanel Margin="24,18">
   <TextBlock DockPanel.Dock="Top" Text="运行日志" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,12"/>
   <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-   <TextBox x:Name="Search" Width="140" Padding="6,4" Margin="0,0,8,4" TextChanged="Filter"
+   <TextBox x:Name="Search" Foreground="{DynamicResource Ink}" Background="{DynamicResource Intro}"
+            CaretBrush="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" Width="140" Padding="6,4" Margin="0,0,8,4" TextChanged="Filter"
             ToolTip="搜索模块、等级或内容" AutomationProperties.Name="搜索运行日志"/>
    <Button Click="Folder" Content="打开日志目录" Padding="10,4" Margin="0,0,8,4"/>
    <Button x:Name="ExportButton" Click="Export" Content="导出诊断包" Padding="10,4" Margin="0,0,8,4"

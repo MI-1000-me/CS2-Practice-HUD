@@ -112,7 +112,12 @@ public partial class MainWindow : Window
         }
         var first = (DockPanel)((Button)Tabs.Children[0]).Content;
         ((Control)first.Children[0]).Template = (ControlTemplate)FindResource(index == 0 ? "Icon.selected" : "Icon.grid");
-        if (focus) ((Button)Tabs.Children[index]).Focus();
+        if (focus)
+        {
+            var target = (Button)Tabs.Children[index];
+            target.Visibility = Visibility.Visible;
+            target.Focus();
+        }
         Dispatcher.InvokeAsync(MeasureRail, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
@@ -150,22 +155,48 @@ public partial class MainWindow : Window
         Rail.Margin = new Thickness(paging ? 34 : pad,0,paging ? 34 : pad,0);
         Rail.UpdateLayout();
         var current = (Button)Tabs.Children[selected];
-        double start = current.TranslatePoint(new Point(), Tabs).X;
-        if (start < Rail.HorizontalOffset+16 || start+current.ActualWidth > Rail.HorizontalOffset+Rail.ViewportWidth-16)
-            Rail.ScrollToHorizontalOffset(start + (current.ActualWidth-Rail.ViewportWidth)/2);
-        UpdateArrows();
+        double start = LeftEdge(current);
+        if (start < Rail.HorizontalOffset)
+            Rail.ScrollToHorizontalOffset(start);
+        else if (start + current.ActualWidth > Rail.HorizontalOffset + Rail.ViewportWidth)
+            Rail.ScrollToHorizontalOffset(start + current.ActualWidth - Rail.ViewportWidth);
+        else UpdateArrows();
     }
+
+    private double LeftEdge(Button tab) => tab.TranslatePoint(new Point(), Tabs).X;
 
     private void UpdateArrows()
     {
-        Prev.Visibility = Rail.HorizontalOffset >= 1 ? Visibility.Visible : Visibility.Collapsed;
-        Next.Visibility = Rail.ScrollableWidth - Rail.HorizontalOffset >= 1 ? Visibility.Visible : Visibility.Collapsed;
+        double left = Rail.HorizontalOffset, right = left + Rail.ViewportWidth;
+        Prev.Visibility = left >= 1 ? Visibility.Visible : Visibility.Collapsed;
+        Next.Visibility = Rail.ScrollableWidth - left >= 1 ? Visibility.Visible : Visibility.Collapsed;
+        // Hidden 保留布局宽度，翻页时不会露出半个标签。
+        foreach (Button tab in Tabs.Children)
+        {
+            double x = LeftEdge(tab);
+            tab.Visibility = x >= left - 1 && x + tab.ActualWidth <= right + 1
+                ? Visibility.Visible : Visibility.Hidden;
+        }
     }
+
     private void Scrolled(object sender, ScrollChangedEventArgs e) => UpdateArrows();
-    private void PageRail(object sender, RoutedEventArgs e) =>
-        Rail.ScrollToHorizontalOffset(Rail.HorizontalOffset + (sender == Next ? .7 : -.7) * Rail.ViewportWidth);
-    private void ScrollRail(object sender, MouseWheelEventArgs e) =>
-        Rail.ScrollToHorizontalOffset(Rail.HorizontalOffset - e.Delta);
+    private void PageRail(object sender, RoutedEventArgs e) => PageTabs(sender == Next);
+    private void ScrollRail(object sender, MouseWheelEventArgs e)
+    {
+        PageTabs(e.Delta < 0);
+        e.Handled = true;
+    }
+
+    private void PageTabs(bool forward)
+    {
+        double left = Rail.HorizontalOffset, right = left + Rail.ViewportWidth;
+        var tabs = Tabs.Children.Cast<Button>();
+        var edge = forward ? tabs.FirstOrDefault(t => LeftEdge(t) + t.ActualWidth > right + 1)
+                           : tabs.LastOrDefault(t => LeftEdge(t) < left - 1);
+        if (edge == null) return;
+        Rail.ScrollToHorizontalOffset(forward ? LeftEdge(edge)
+            : LeftEdge(edge) + edge.ActualWidth - Rail.ViewportWidth);
+    }
 
     private void OpenSwitcher(object sender, RoutedEventArgs e)
     {

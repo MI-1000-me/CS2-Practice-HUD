@@ -51,7 +51,7 @@ public partial class WeaponLimits : UserControl
         Fields.Orientation = wide ? Orientation.Horizontal : Orientation.Vertical;
         foreach (StackPanel column in Fields.Children)
         {
-            column.Width = wide ? (available - 48) / 3 : double.NaN;
+            column.Width = Math.Clamp(wide ? (available - 48) / 3 : available, 0, 340);
             column.Margin = wide && column != Rifles ? new Thickness(0,0,24,0) : default;
         }
     }

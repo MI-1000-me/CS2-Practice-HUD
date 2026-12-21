@@ -147,6 +147,7 @@ class Test
                 var logView=(EnvironmentLog)ws.Content;
                 var filter=(TextBox)logView.FindName("Search");
                 var pause=(CheckBox)logView.FindName("Pause");
+                Check(filter.Background == logView.FindResource("Intro"), "search follows log theme");
                 pause.IsChecked=true;
                 var original=console.Text;
                 filter.Text="environment/";
@@ -229,7 +230,21 @@ class Test
                 Enter(0);
                 Check(Rows().Items.Count==1 && Find<TextBlock>("Exclusions").Text.Contains("连续射击 1"),"burst summary and exclusion breakdown");
                 Enter(0);
-                Check(Rows().Items.Count==2,"merged row retains all shots");
+                Check(Rows().Items.Count==2 && Rows().Items[0] is Overview.Entry {First:true} entry &&
+                    entry.Fields[0].StartsWith("#1 ") && Find<TextBlock>("FirstVerdict").Text=="合格" &&
+                    Find<Border>("Totals").Visibility==Visibility.Collapsed,"merged row opens on first shot");
+                foreach (int width in new[]{470,720,1240})
+                {
+                    panel.Width=width;
+                    await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    var header = Find<Grid>("ColumnLabels");
+                    var content = (ContentPresenter)Rows().ItemContainerGenerator.ContainerFromIndex(0);
+                    var layout = (Grid)Rows().ItemTemplate.FindName(width<720 ? "Compact" : "Wide",content);
+                    Check(layout.IsVisible && header.IsVisible == (width>=720) &&
+                        (width<720 || Math.Abs(header.ActualWidth-layout.ActualWidth)<2) &&
+                        Table().ScrollableWidth==0 && Find<Border>("FirstShot").IsVisible,
+                        $"shot layout at {width}");
+                }
                 Click(Find<Button>("Back"));
                 Click(Find<Button>("Back"));
                 var oldRun=journal.Report.History[0] with { Status=RunEnd.Legacy, Good=300,
@@ -238,7 +253,7 @@ class Test
                 Enter(0);
                 Check(Find<TextBlock>("Context").Text.Contains("旧版明细不完整"),"Partial legacy run marked");
                 Enter(0);
-                Check(Find<TextBlock>("RowsTitle").Text=="旧版逐枪记录","No synthetic mouse group for legacy shots");
+                Check(Find<Border>("FirstShot").Visibility==Visibility.Collapsed && Find<TextBlock>("RowsTitle").Text=="旧版逐枪记录","No synthetic mouse group for legacy shots");
                 update.Invoke(panel,new object[]{journal.Report,null});
                 Click(Element<Button>("Theme"));
                 panel.Width=470;
@@ -246,11 +261,17 @@ class Test
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(!Element<StackPanel>("Print").IsVisible && Find<Panel>("Bars").Children.Count==5,"Compact dashboard");
                 Capture("small-test");
+                Click(Element<Button>("Next"));
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Check(((Button)tabs.Children[7]).IsVisible && !((Button)tabs.Children[0]).IsVisible,"narrow navigation reaches last page");
+                Click(Element<Button>("Prev"));
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Check(((Button)tabs.Children[0]).IsVisible,"narrow navigation returns to start");
                 panel.Width=1160;
                 Click((Button)tabs.Children[1]);
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 var columns=Find<StackPanel>("Fields");
-                Check(columns.Orientation==Orientation.Horizontal && columns.Children.Count==3,"Three weapon columns");
+                Check(columns.Orientation==Orientation.Horizontal && columns.Children.Count==3 && columns.Children.Cast<StackPanel>().All(c=>c.Width<=340),"Three weapon columns");
                 var groups=columns.Children.Cast<StackPanel>().ToArray();
                 var names=groups.SelectMany(g=>g.Children.OfType<DockPanel>())
                     .Select(row=>((TextBlock)row.Children[1]).Text);

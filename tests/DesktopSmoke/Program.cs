@@ -181,7 +181,10 @@ class Test
                 Check(Rows().Items.Count==0,"filter out other weapons");
                 weaponFilter.Text="ak47";
                 Check(Rows().Items.Count==4,"match weapon key");
-                weaponFilter.Clear();
+                Find<CheckBox>("BadOnly").IsChecked=true;
+                Click(Find<Button>("ClearFilters"));
+                Check(weaponFilter.Text=="" && Find<CheckBox>("BadOnly").IsChecked==false &&
+                    Rows().Items.Count==4,"clear both filters together");
                 Enter(0);
                 Check(Rows().Items.Count==3 && Rows().Items[0] is Overview.Entry {Interactive:false},"Three shots inside group");
                 Click(Element<Button>("Theme"));

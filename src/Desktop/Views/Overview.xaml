@@ -38,10 +38,11 @@
   </DockPanel>
  <WrapPanel x:Name="Filters" DockPanel.Dock="Top" Margin="24,8,24,0" Visibility="Collapsed">
   <TextBlock Text="武器" VerticalAlignment="Center"/>
-  <TextBox x:Name="WeaponFilter" Width="116" Margin="8,0,14,0" Padding="6,3" AutomationProperties.Name="筛选武器"
+  <TextBox x:Name="WeaponFilter" Width="104" Margin="6,0,10,0" Padding="6,3" AutomationProperties.Name="筛选武器"
            Background="{DynamicResource Intro}" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Ink}"
            BorderBrush="{DynamicResource Line}" TextChanged="FilterGroups"/>
   <CheckBox x:Name="BadOnly" Content="仅首枪不合格" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Click="FilterGroups"/>
+  <Button x:Name="ClearFilters" Content="清除" Margin="8,0,0,0" Padding="6,3" Click="ClearGroupFilters" AutomationProperties.Name="清除分组筛选"/>
  </WrapPanel>
  <StackPanel x:Name="BurstStepper" DockPanel.Dock="Top" Orientation="Horizontal" Margin="24,8,24,0" Visibility="Collapsed">
   <Button x:Name="PreviousBurst" Content="‹ 上一组" Click="StepBurst" Style="{StaticResource Action}"/>

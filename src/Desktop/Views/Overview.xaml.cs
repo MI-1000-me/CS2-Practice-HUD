@@ -335,6 +335,12 @@ public partial class Overview : UserControl
                     ReviewLabels.Result(s.Verdict),ReviewLabels.Source(s.Source)+" · "+s.Reason], first:first);
             }
         }
+        if (groups)
+        {
+            bool filtered = !string.IsNullOrWhiteSpace(WeaponFilter.Text) || BadOnly.IsChecked == true;
+            ClearFilters.Visibility = filtered ? Visibility.Visible : Visibility.Collapsed;
+            if (filtered) RowsTitle.Text = $"匹配 {entries.Count} 组";
+        }
         Shots.ItemsSource=entries;
         Empty.Text = groups ? "没有符合条件的射击分组。" : "在标题栏选择本地练习，进入地图开枪后即可查看记录。";
         Empty.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -363,6 +369,14 @@ public partial class Overview : UserControl
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
         { ExportStatus.Text = "导出失败，请检查文件是否被占用或换一个目录。"; }
         finally { Exports.IsEnabled = true; }
+    }
+
+    private void ClearGroupFilters(object sender, RoutedEventArgs e)
+    {
+        BadOnly.IsChecked = false;
+        if (WeaponFilter.Text.Length == 0) Move(0);
+        else WeaponFilter.Clear();
+        WeaponFilter.Focus();
     }
 
     private void FilterGroups(object sender, RoutedEventArgs e)

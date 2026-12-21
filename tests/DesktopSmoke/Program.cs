@@ -190,6 +190,17 @@ class Test
                 picker.SelectedIndex=1;
                 Check(picker.Items.Count==4 && Find<TextBlock>("Title").Text!=originalTitle,"switch bursts in place");
                 Capture("details-test");
+                double previousWidth=panel.Width;
+                panel.Width=470;
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Check(Find<StackPanel>("BurstStepper").IsVisible,"narrow burst controls");
+                Click(Find<Button>("PreviousBurst"));
+                Check(picker.SelectedIndex==0 && !Find<Button>("PreviousBurst").IsEnabled &&
+                    Find<TextBlock>("Title").Text==originalTitle,"step back to first filtered burst");
+                Click(Find<Button>("NextBurst"));
+                Check(picker.SelectedIndex==1,"step forward in compact view");
+                panel.Width=previousWidth;
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Click(Find<Button>("Back"));
                 Click(Find<Button>("Back"));
                 Check(Rows().Items.Count==10,"Return to run list");

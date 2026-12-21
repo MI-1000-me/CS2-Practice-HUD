@@ -43,6 +43,11 @@
            BorderBrush="{DynamicResource Line}" TextChanged="FilterGroups"/>
   <CheckBox x:Name="BadOnly" Content="仅首枪不合格" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Click="FilterGroups"/>
  </WrapPanel>
+ <StackPanel x:Name="BurstStepper" DockPanel.Dock="Top" Orientation="Horizontal" Margin="24,8,24,0" Visibility="Collapsed">
+  <Button x:Name="PreviousBurst" Content="‹ 上一组" Click="StepBurst" Style="{StaticResource Action}"/>
+  <TextBlock x:Name="BurstPosition" VerticalAlignment="Center" Margin="16,0" Style="{StaticResource Note}"/>
+  <Button x:Name="NextBurst" Content="下一组 ›" Click="StepBurst" Style="{StaticResource Action}"/>
+ </StackPanel>
  <DockPanel x:Name="BurstPane" DockPanel.Dock="Left" Width="224" Margin="24,12,0,12" Visibility="Collapsed">
   <TextBlock DockPanel.Dock="Top" Style="{StaticResource Heading}" Text="射击分组" Margin="0,0,0,10"/>
   <ListBox x:Name="BurstList" SelectionChanged="ChangeBurst" AutomationProperties.Name="切换射击分组"

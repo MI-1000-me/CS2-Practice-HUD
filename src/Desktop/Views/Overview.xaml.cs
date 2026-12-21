@@ -47,12 +47,18 @@ public partial class Overview : UserControl
         ArrangeReview();
     }
 
+    private void StepBurst(object sender, RoutedEventArgs e)
+    {
+        int next = BurstList.SelectedIndex + (sender == NextBurst ? 1 : -1);
+        if (next >= 0 && next < BurstList.Items.Count) BurstList.SelectedIndex = next;
+    }
+
     private void ChangeBurst(object sender, SelectionChangedEventArgs e)
     {
         if (group != null && BurstList.SelectedItem is Entry entry)
         {
             entry.Open?.Invoke();
-            BurstList.ScrollIntoView(entry);
+            if (BurstList.IsVisible) BurstList.ScrollIntoView(entry);
         }
     }
 
@@ -62,6 +68,14 @@ public partial class Overview : UserControl
         if (split && BurstPane.Visibility != Visibility.Visible && BurstList.SelectedItem is Entry current)
             Dispatcher.InvokeAsync(() => BurstList.ScrollIntoView(current));
         BurstPane.Visibility = split ? Visibility.Visible : Visibility.Collapsed;
+        int count = BurstList.Items.Count;
+        BurstStepper.Visibility = !split && group != null && count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        int position = BurstList.SelectedIndex + 1;
+        BurstPosition.Text = $"{position} / {count}";
+        PreviousBurst.IsEnabled = position > 1;
+        NextBurst.IsEnabled = position < count;
+        PreviousBurst.Opacity = PreviousBurst.IsEnabled ? 1 : .45;
+        NextBurst.Opacity = NextBurst.IsEnabled ? 1 : .45;
         SizeTable();
         bool compact = ActualWidth - (split ? BurstPane.Width + BurstPane.Margin.Left : 0) < 720;
         ColumnLabels.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
@@ -73,6 +87,7 @@ public partial class Overview : UserControl
     {
         if (!detail) return;
         double reserved = group == null ? 370 : group == 0 ? 215 : 295;
+        if (BurstStepper.Visibility == Visibility.Visible) reserved += 44;
         Shots.MaxHeight = Math.Max(170, ActualHeight - reserved);
     }
 

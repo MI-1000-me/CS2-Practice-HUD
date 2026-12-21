@@ -28,10 +28,19 @@ internal static class BurstReview
         }
     }
 
-    internal static bool Matches(IReadOnlyList<ShotRow> rows, Range burst, string query, bool badOnly)
+    [Flags]
+    internal enum Results { None = 0, Good = 1, Bad = 2, Other = 4, Default = Good | Bad }
+
+    internal static bool Matches(IReadOnlyList<ShotRow> rows, Range burst, string query, Results results)
     {
         var first = rows[burst.First];
-        if (badOnly && (first.Group == 0 || first.Verdict != Verdict.Bad)) return false;
+        var category = first.Group == 0 ? Results.Other : first.Verdict switch
+        {
+            Verdict.Good => Results.Good,
+            Verdict.Bad => Results.Bad,
+            _ => Results.Other
+        };
+        if ((results & category) == 0) return false;
         if (query.Length == 0) return true;
         // Older ungrouped records can include several weapons.
         for (int i = burst.Start; i < burst.End; i++)

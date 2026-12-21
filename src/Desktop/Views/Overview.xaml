@@ -2,6 +2,39 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Foreground="{DynamicResource Ink}" Background="{DynamicResource Paper}" SizeChanged="ResizeOverview">
  <UserControl.Resources>
+  <Style x:Key="ResultFilter" TargetType="ToggleButton">
+   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="Margin" Value="5,0,0,0"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ToggleButton">
+      <Border x:Name="Frame" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Line}"
+              BorderThickness="1" CornerRadius="6" Padding="10,5">
+       <StackPanel Orientation="Horizontal" TextElement.Foreground="{DynamicResource Label}" x:Name="Caption">
+        <Path x:Name="Mark" Data="M0,5 L4,9 12,1" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.8"
+              VerticalAlignment="Center" Margin="0,0,6,0" Visibility="Hidden"/>
+        <ContentPresenter VerticalAlignment="Center"/>
+       </StackPanel>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsChecked" Value="True">
+        <Setter TargetName="Frame" Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+        <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Chrome}"/>
+        <Setter TargetName="Caption" Property="TextElement.Foreground" Value="{Binding Foreground, RelativeSource={RelativeSource TemplatedParent}}"/>
+        <Setter TargetName="Mark" Property="Visibility" Value="Visible"/>
+       </Trigger>
+       <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="Frame" Property="Background" Value="{DynamicResource Hover}"/>
+       </Trigger>
+       <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Ink}"/>
+       </Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
   <Style x:Key="Note" TargetType="TextBlock">
    <Setter Property="Foreground" Value="{DynamicResource Label}"/><Setter Property="FontSize" Value="13"/>
   </Style>
@@ -41,8 +74,11 @@
   <TextBox x:Name="WeaponFilter" Width="104" Margin="6,0,10,0" Padding="6,3" AutomationProperties.Name="筛选武器"
            Background="{DynamicResource Intro}" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Ink}"
            BorderBrush="{DynamicResource Line}" TextChanged="FilterGroups"/>
-  <CheckBox x:Name="BadOnly" Content="仅首枪不合格" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Click="FilterGroups"/>
-  <Button x:Name="ClearFilters" Content="清除" Margin="8,0,0,0" Padding="6,3" Click="ClearGroupFilters" AutomationProperties.Name="清除分组筛选"/>
+  <TextBlock Text="首枪判定" VerticalAlignment="Center" Margin="6,0,4,0"/>
+  <ToggleButton x:Name="ShowGood" Content="合格" Foreground="{DynamicResource Pass}" Style="{StaticResource ResultFilter}" IsChecked="True" Click="FilterGroups"/>
+  <ToggleButton x:Name="ShowBad" Content="不合格" Foreground="{DynamicResource Fail}" Style="{StaticResource ResultFilter}" IsChecked="True" Click="FilterGroups"/>
+  <ToggleButton x:Name="ShowOther" Content="其他" ToolTip="不确定、已排除及旧版未分组记录" Style="{StaticResource ResultFilter}" Click="FilterGroups"/>
+  <Button x:Name="ClearFilters" Content="重置" Margin="8,0,0,0" Padding="6,3" Click="ClearGroupFilters" AutomationProperties.Name="重置分组筛选"/>
  </WrapPanel>
  <StackPanel x:Name="BurstStepper" DockPanel.Dock="Top" Orientation="Horizontal" Margin="24,8,24,0" Visibility="Collapsed">
   <Button x:Name="PreviousBurst" Content="‹ 上一组" Click="StepBurst" Style="{StaticResource Action}"/>

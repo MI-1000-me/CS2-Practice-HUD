@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Windows.Controls.Primitives;
 using System.IO;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -191,9 +192,24 @@ class Test
                 Check(Rows().Items.Count==0,"filter out other weapons");
                 weaponFilter.Text="ak47";
                 Check(Rows().Items.Count==4,"match weapon key");
-                Find<CheckBox>("BadOnly").IsChecked=true;
+                var goodButton=Find<ToggleButton>("ShowGood");
+                var badButton=Find<ToggleButton>("ShowBad");
+                var otherButton=Find<ToggleButton>("ShowOther");
+                void Toggle(ToggleButton button) {
+                    button.IsChecked = !button.IsChecked;
+                    button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                }
+                Check(goodButton.IsChecked==true && badButton.IsChecked==true && otherButton.IsChecked==false,"graded openings selected by default");
+                Toggle(goodButton);
+                Check(Rows().Items.Count==0,"only failures with weapon query");
+                Toggle(badButton);
+                Check(Rows().Items.Count==0 && Find<TextBlock>("Empty").Text.Contains("请选择"),"no categories selected");
+                Toggle(otherButton);
+                Check(Rows().Items.Count==0,"other excludes graded openings");
+                Toggle(goodButton);
+                Check(Rows().Items.Count==4,"combine other and good");
                 Click(Find<Button>("ClearFilters"));
-                Check(weaponFilter.Text=="" && Find<CheckBox>("BadOnly").IsChecked==false &&
+                Check(weaponFilter.Text=="" && goodButton.IsChecked==true && badButton.IsChecked==true && otherButton.IsChecked==false &&
                     Rows().Items.Count==4,"clear both filters together");
                 Enter(0);
                 Check(Rows().Items.Count==3 && Rows().Items[0] is Overview.Entry {Interactive:false},"Three shots inside group");
@@ -294,6 +310,9 @@ class Test
                 update.Invoke(panel,new object[]{new PracticeReport(null,[oldRun]),null});
                 Enter(0);
                 Check(Find<TextBlock>("Context").Text.Contains("旧版明细不完整"),"Partial legacy run marked");
+                Check(Rows().Items.Count==0 && otherButton.IsChecked==false,"legacy hidden on opening a new run");
+                Toggle(otherButton);
+                Check(Rows().Items.Count==1,"other reveals legacy records");
                 Enter(0);
                 Check(Find<Border>("FirstShot").Visibility==Visibility.Collapsed && Find<TextBlock>("RowsTitle").Text=="旧版逐枪记录","No synthetic mouse group for legacy shots");
                 update.Invoke(panel,new object[]{journal.Report,null});

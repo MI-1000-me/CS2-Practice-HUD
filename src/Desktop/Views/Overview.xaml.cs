@@ -284,12 +284,12 @@ public partial class Overview : UserControl
         {
             var rows = displayed!.Shots;
             string query = WeaponFilter.Text.Trim();
-            bool badOnly = BadOnly.IsChecked == true;
+            var results = SelectedResults;
             foreach (var burst in BurstReview.Groups(rows))
             {
                 var first=rows[burst.First];
                 int id=first.Group;
-                if (!BurstReview.Matches(rows,burst,query,badOnly)) continue;
+                if (!BurstReview.Matches(rows,burst,query,results)) continue;
                 bool merged=id!=rows[burst.Start].Group;
                 string label=merged ? $"#{id}–{rows[burst.Start].Group}" : $"#{id}";
                 int position = entries.Count;
@@ -337,12 +337,13 @@ public partial class Overview : UserControl
         }
         if (groups)
         {
-            bool filtered = !string.IsNullOrWhiteSpace(WeaponFilter.Text) || BadOnly.IsChecked == true;
+            bool filtered = !string.IsNullOrWhiteSpace(WeaponFilter.Text) || SelectedResults != BurstReview.Results.Default;
             ClearFilters.Visibility = filtered ? Visibility.Visible : Visibility.Collapsed;
             if (filtered) RowsTitle.Text = $"匹配 {entries.Count} 组";
         }
         Shots.ItemsSource=entries;
-        Empty.Text = groups ? "没有符合条件的射击分组。" : "在标题栏选择本地练习，进入地图开枪后即可查看记录。";
+        Empty.Text = groups && SelectedResults == BurstReview.Results.None ? "请选择至少一种首枪判定。" :
+            groups ? "没有符合条件的射击分组。" : "在标题栏选择本地练习，进入地图开枪后即可查看记录。";
         Empty.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -371,9 +372,20 @@ public partial class Overview : UserControl
         finally { Exports.IsEnabled = true; }
     }
 
+    private BurstReview.Results SelectedResults =>
+        (ShowGood.IsChecked == true ? BurstReview.Results.Good : 0) |
+        (ShowBad.IsChecked == true ? BurstReview.Results.Bad : 0) |
+        (ShowOther.IsChecked == true ? BurstReview.Results.Other : 0);
+
+    private void ResetResults()
+    {
+        ShowGood.IsChecked = ShowBad.IsChecked = true;
+        ShowOther.IsChecked = false;
+    }
+
     private void ClearGroupFilters(object sender, RoutedEventArgs e)
     {
-        BadOnly.IsChecked = false;
+        ResetResults();
         if (WeaponFilter.Text.Length == 0) Move(0);
         else WeaponFilter.Clear();
         WeaponFilter.Focus();
@@ -391,7 +403,7 @@ public partial class Overview : UserControl
         selected=null;
         lastViewedShot=null;
         WeaponFilter.Clear();
-        BadOnly.IsChecked=false;
+        ResetResults();
         selected=id; group=null; pinned=null; ExportStatus.Text=""; Move(0);
     }
     private void ShowDetails(object sender, RoutedEventArgs e) => Navigate?.Invoke(null);

@@ -433,6 +433,15 @@ foreach (var (mapName, expectedGroups) in new[] { ("fast",46), ("5e_aimhub",42) 
     if (mapName == "5e_aimhub")
     {
         var group88 = bursts.Single(b => rows[b.First].Group == 88);
+        Check(BurstReview.Matches(rows, group88, "m4a4", true) &&
+            BurstReview.Matches(rows, group88, "M4A1", false) &&
+            !BurstReview.Matches(rows, group88, "AWP", true), "burst matches display name and internal key");
+        Check(bursts.Any(b => rows[b.First].Verdict == Verdict.Good && !BurstReview.Matches(rows,b,"",true)),
+            "bad-only omits successful first shots");
+        ShotRow[] legacy = [rows[0] with { Weapon="ak47", Group=0 }, rows[group88.First] with { Group=0 }];
+        var old = BurstReview.Groups(legacy).Single();
+        Check(BurstReview.Matches(legacy,old,"AK-47",false) && !BurstReview.Matches(legacy,old,"",true),
+            "legacy weapon search never infers an opening verdict");
         Check(group88.Count == 15 && rows[group88.First] is { Number:116, Verdict:Verdict.Bad } &&
             rows[group88.Start].Number == 130, "group 88 opens with failed shot 116");
     }

@@ -252,15 +252,13 @@ public partial class Overview : UserControl
         else if (groups)
         {
             var rows = displayed!.Shots;
+            string query = WeaponFilter.Text.Trim();
+            bool badOnly = BadOnly.IsChecked == true;
             foreach (var burst in BurstReview.Groups(rows))
             {
                 var first=rows[burst.First];
                 int id=first.Group;
-                if (BadOnly.IsChecked == true && (id == 0 || first.Verdict != Verdict.Bad)) continue;
-                string query = WeaponFilter.Text.Trim();
-                if (query.Length > 0 && !rows.Skip(burst.Start).Take(burst.Count).Any(shot =>
-                    WeaponNames.Display(shot.Weapon).Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                    shot.Weapon.Contains(query, StringComparison.OrdinalIgnoreCase))) continue;
+                if (!BurstReview.Matches(rows,burst,query,badOnly)) continue;
                 bool merged=id!=rows[burst.Start].Group;
                 string label=merged ? $"#{id}–{rows[burst.Start].Group}" : $"#{id}";
                 int position = entries.Count;

@@ -1,3 +1,4 @@
+using System;
 using PracticeHud.Core;
 using System.Collections.Generic;
 
@@ -25,6 +26,21 @@ internal static class BurstReview
             while (i < rows.Count && Join(rows[i], rows[i-1])) ++i;
             yield return new Range(start, i);
         }
+    }
+
+    internal static bool Matches(IReadOnlyList<ShotRow> rows, Range burst, string query, bool badOnly)
+    {
+        var first = rows[burst.First];
+        if (badOnly && (first.Group == 0 || first.Verdict != Verdict.Bad)) return false;
+        if (query.Length == 0) return true;
+        // Older ungrouped records can include several weapons.
+        for (int i = burst.Start; i < burst.End; i++)
+        {
+            string weapon = rows[i].Weapon;
+            if (WeaponNames.Display(weapon).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                weapon.Contains(query, StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
     }
 
     internal static bool Join(ShotRow older, ShotRow newer)

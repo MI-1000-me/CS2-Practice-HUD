@@ -30,7 +30,12 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Modes=new(dataDir,isolated,receiver.Log);
-        void ShowMode()=>EnvironmentButton.Content="环境 · "+EnvironmentController.Name(Modes.View.Current.Mode)+"  ›";
+        void ShowMode()
+        {
+            string current = EnvironmentController.Name(Modes.View.Current.Mode);
+            EnvironmentButton.Content = $"训练 / 联机   ·   {current}   ▾";
+            AutomationProperties.SetName(EnvironmentButton, $"切换训练或联机模式，当前{current}");
+        }
         Modes.Changed+=ShowMode;
         ShowMode();
         views[6]=new EnvironmentLog(receiver);
@@ -113,6 +118,7 @@ button.Style = (Style)FindResource("TabLink");
         Footer.Margin = new Thickness(inset,0,inset,0);
         Print.Margin = new Thickness(0,0,inset,0);
         Bars.Width = width <= 1060 ? 80 : width <= 1110 ? 100 : 132;
+        ProductName.Visibility = Rule.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
         Logo.Width = small ? 63 : 84;
         Logo.Height = small ? 17 : 21;
         Rule.Margin = new Thickness(small ? 8 : 14,0,small ? 8 : 14,0);

@@ -71,9 +71,8 @@
     <TextBlock x:Name="RowsTitle" Text="最近 5 场" Style="{StaticResource Heading}"/>
    </DockPanel>
    <Border Style="{StaticResource Card}" Padding="14,0">
-    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-     <StackPanel MinWidth="590">
-      <Grid x:Name="ColumnLabels" Height="36"/>
+     <StackPanel>
+      <Grid x:Name="ColumnLabels" HorizontalAlignment="Left" Height="36"/>
       <TextBlock x:Name="Empty" Text="等待本地练习中的开枪记录" Style="{StaticResource Note}" Margin="0,24"/>
       <ItemsControl x:Name="Shots" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
        <ItemsControl.Template>
@@ -86,8 +85,9 @@
        <ItemsControl.ItemTemplate>
         <DataTemplate>
          <Button Style="{StaticResource ReviewLink}" Click="EnterRow" IsHitTestVisible="{Binding Interactive}" Focusable="{Binding Interactive}">
-          <Border Padding="0,9" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
+          <Border x:Name="RowSurface" Padding="0,9" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}">
            <Grid>
+           <Grid x:Name="Wide">
             <Grid.ColumnDefinitions>
              <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="1.65*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1.85*"/>
             </Grid.ColumnDefinitions>
@@ -98,9 +98,27 @@
             <TextBlock Grid.Column="4" Text="{Binding Fields[4]}" TextWrapping="Wrap" Margin="3,0" VerticalAlignment="Center" x:Name="Result"/>
             <TextBlock Grid.Column="5" Text="{Binding Fields[5]}" TextWrapping="Wrap" Margin="3,0" VerticalAlignment="Center"/>
            </Grid>
+           <Grid x:Name="Compact" Visibility="Collapsed" Margin="3,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="3*"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <TextBlock Text="{Binding Primary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <TextBlock Grid.Column="1" Text="{Binding Fields[4]}" Foreground="{Binding Foreground,ElementName=Result}"
+                       TextAlignment="Right" TextWrapping="Wrap" FontWeight="SemiBold"/>
+            <TextBlock Grid.Row="1" Text="{Binding Secondary}" Style="{StaticResource Note}" Margin="0,4,6,0" TextWrapping="Wrap"/>
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Fields[5]}" Style="{StaticResource Note}" Margin="0,4,0,0"
+                       TextAlignment="Right" TextWrapping="Wrap"/>
+           </Grid>
+           </Grid>
           </Border>
          </Button>
          <DataTemplate.Triggers>
+          <DataTrigger Binding="{Binding Tag,RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="Compact">
+           <Setter TargetName="Wide" Property="Visibility" Value="Collapsed"/>
+           <Setter TargetName="Compact" Property="Visibility" Value="Visible"/>
+          </DataTrigger>
+          <DataTrigger Binding="{Binding First}" Value="True">
+           <Setter TargetName="RowSurface" Property="Background" Value="{DynamicResource Hover}"/>
+          </DataTrigger>
           <DataTrigger Binding="{Binding Fields[4]}" Value="合格"><Setter TargetName="Result" Property="Foreground" Value="{DynamicResource Pass}"/></DataTrigger>
           <DataTrigger Binding="{Binding Fields[4]}" Value="不合格"><Setter TargetName="Result" Property="Foreground" Value="{DynamicResource Fail}"/></DataTrigger>
          </DataTemplate.Triggers>
@@ -108,7 +126,6 @@
        </ItemsControl.ItemTemplate>
       </ItemsControl>
      </StackPanel>
-    </ScrollViewer>
    </Border>
 
   </StackPanel>

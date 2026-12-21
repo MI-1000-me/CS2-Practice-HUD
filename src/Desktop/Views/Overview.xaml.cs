@@ -47,7 +47,10 @@ public partial class Overview : UserControl
         if (!detail && (e.PreviousSize.Width < 720) != (ActualWidth < 720)) DrawTrend();
         Metrics.Columns = ActualWidth < 720 ? 3 : 5;
         if (detail) Shots.MaxHeight = Math.Max(170,ActualHeight-370);
-        Shots.FontSize = ActualWidth < 720 ? 12 : 14;
+        bool compact = ActualWidth < 720;
+        ColumnLabels.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        Shots.Tag = compact ? "Compact" : "Wide";
+        Shots.FontSize = compact ? 13 : 14;
     }
 
     internal void Update(PracticeReport next, string? warning)
@@ -97,10 +100,10 @@ public partial class Overview : UserControl
         }
     }
 
-    private double groupOffset,outerOffset,listOffset;
+    private double groupOffset,outerOffset,listOffset,listOuterOffset;
     private int? group;
     private string groupTitle="";
-    private (int Start,int End) range;
+    private BurstReview.Range range;
     private PracticeRun? pinned;
     private int Index => Math.Max(0,Array.FindIndex(runs, r => r.Id == selected));
 
@@ -118,19 +121,30 @@ public partial class Overview : UserControl
         }
     }
 
-    internal sealed record Entry(string[] Fields,Action? Open)
+    internal enum RowType { Session, Burst, Shot }
+    internal sealed record Entry(string[] Fields,Action? Open, RowType Type, bool First)
     {
+        public string Primary => Type == RowType.Session ? Fields[0] : $"{Fields[0]}  ·  {Fields[1]}";
+        public string Secondary => Type switch
+        {
+            RowType.Session => $"{Fields[1]}  ·  时长 {Fields[2]}  ·  {Fields[3]} 发",
+            RowType.Burst => $"{Fields[2]} 发  ·  首枪 {Fields[3]} u/s",
+            _ => $"速度 {Fields[2]}  ·  分界 {Fields[3]} u/s"
+        };
         public bool Interactive => Open != null;
     }
     private System.Collections.Generic.List<Entry> entries=new();
-    private void Row(string[] fields, Action? open=null) => entries.Add(new(fields,open));
+    private void Row(string[] fields, Action? open=null, bool first=false) =>
+        entries.Add(new(fields,open, selected == null ? RowType.Session : group == null ? RowType.Burst : RowType.Shot, first));
     private void EnterRow(object sender,RoutedEventArgs e) => ((Entry)((Button)sender).DataContext).Open?.Invoke();
     internal ScrollViewer? TableScroll => Shots.Template?.FindName("RowsScroll",Shots) as ScrollViewer;
     private double Offset => TableScroll?.VerticalOffset ?? 0;
 
     private void TableScrolled(object sender, ScrollChangedEventArgs e)
     {
-        if (e.OriginalSource==TableScroll && e.VerticalChange<0 && e.VerticalOffset==0 && group==null && pinned!=null)
+        if (e.OriginalSource != TableScroll) return;
+        ColumnLabels.Width = e.ViewportWidth > 0 ? e.ViewportWidth : double.NaN;
+        if (e.VerticalChange<0 && e.VerticalOffset==0 && group==null && pinned!=null)
         {
             pinned=null;
             Render();
@@ -194,17 +208,14 @@ public partial class Overview : UserControl
         else if (groups)
         {
             var rows = displayed!.Shots;
-            for (int i=0; i<rows.Count;)
+            foreach (var burst in BurstReview.Groups(rows))
             {
-                int start=i++;
-                while (i<rows.Count && BurstReview.Join(rows[i], rows[i-1])) i++;
-                int end=i;
-                var first=rows[end-1];
+                var first=rows[burst.First];
                 int id=first.Group;
-                bool merged=id!=rows[start].Group;
-                string label=merged ? $"#{id}–{rows[start].Group}" : $"#{id}";
-                Row(id==0 ? ["未分组","—",(end-start).ToString(),"—","—","旧版明细  ›"] :
-                    [label,WeaponNames.Display(first.Weapon),(end-start).ToString(),first.Speed.ToString("F1"),
+                bool merged=id!=rows[burst.Start].Group;
+                string label=merged ? $"#{id}–{rows[burst.Start].Group}" : $"#{id}";
+                Row(id==0 ? ["未分组","—",burst.Count.ToString(),"—","—","旧版明细  ›"] :
+                    [label,WeaponNames.Display(first.Weapon),burst.Count.ToString(),first.Speed.ToString("F1"),
                     first.Verdict==Verdict.Excluded ? first.Reason : ReviewLabels.Result(first.Verdict),
                     (merged ? "连射合并" : ReviewLabels.Input(first))+"  ›"],
                     ()=>{
@@ -212,7 +223,7 @@ public partial class Overview : UserControl
                         outerOffset=Scroll.VerticalOffset;
                         group=id;
                         groupTitle=label;
-                        range=(start,end);
+                        range=burst;
                         pinned=displayed;
                         Move(0);
                     });
@@ -220,11 +231,12 @@ public partial class Overview : UserControl
         }
         else
         {
-            for (int i=range.Start;i<range.End;i++)
+            foreach (int i in range.Chronological())
             {
                 var s=displayed!.Shots[i];
-                Row([$"#{s.Number}",Clock(s.ElapsedMs,true),s.Speed.ToString("F1"),s.Limit?.ToString("F1") ?? "—",
-                    ReviewLabels.Result(s.Verdict),ReviewLabels.Source(s.Source)+" · "+s.Reason]);
+                bool first = group != 0 && i == range.First;
+                Row([$"#{s.Number}" + (first ? " · 首枪" : ""),Clock(s.ElapsedMs,true),s.Speed.ToString("F1"),s.Limit?.ToString("F1") ?? "—",
+                    ReviewLabels.Result(s.Verdict),ReviewLabels.Source(s.Source)+" · "+s.Reason], first:first);
             }
         }
         Shots.ItemsSource=entries;
@@ -257,6 +269,7 @@ public partial class Overview : UserControl
 
     internal void Open(Guid? id)
     {
+        listOuterOffset=selected==null ? Scroll.VerticalOffset : 0;
         listOffset=selected==null ? Offset : 0;
         selected=id; group=null; pinned=null; ExportStatus.Text=""; Move(0);
     }
@@ -269,7 +282,7 @@ public partial class Overview : UserControl
             if (groupOffset==0) pinned=null;
             Move(groupOffset,outerOffset);
         }
-        else { selected=null; pinned=null; Move(listOffset); }
+        else { selected=null; pinned=null; Move(listOffset,listOuterOffset); }
     }
     private void Move(double offset,double outer=0)
     {

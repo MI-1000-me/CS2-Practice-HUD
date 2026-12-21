@@ -1,10 +1,32 @@
 using PracticeHud.Core;
+using System.Collections.Generic;
 
 namespace PracticeHud.Desktop.Views;
 
 // Display only. Keep the original mouse groups, verdicts and CSV intact.
 internal static class BurstReview
 {
+    // 历史快照按新到旧存放。分组仍按最近优先，组内从首枪开始读。
+    internal readonly record struct Range(int Start, int End)
+    {
+        public int Count => End - Start;
+        public int First => End - 1;
+        public IEnumerable<int> Chronological()
+        {
+            for (int i = First; i >= Start; --i) yield return i;
+        }
+    }
+
+    internal static IEnumerable<Range> Groups(IReadOnlyList<ShotRow> rows)
+    {
+        for (int i = 0; i < rows.Count;)
+        {
+            int start = i++;
+            while (i < rows.Count && Join(rows[i], rows[i-1])) ++i;
+            yield return new Range(start, i);
+        }
+    }
+
     internal static bool Join(ShotRow older, ShotRow newer)
     {
         if (older.Group == 0 || newer.Group == 0) return older.Group == newer.Group;

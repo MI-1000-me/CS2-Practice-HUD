@@ -19,6 +19,8 @@
    <CheckBox x:Name="Follow" Content="自动滚动" Foreground="{DynamicResource Ink}" IsChecked="True" Margin="0,0,14,4"/>
    <CheckBox x:Name="Pause" Content="暂停刷新" Foreground="{DynamicResource Ink}" Margin="0,0,14,4"/>
    <Button Content="复制选中" Click="CopySelection" Padding="6,1" Margin="0,0,10,4"/>
+   <Button x:Name="Latest" Content="有新日志 ↓" Click="JumpToLatest" Visibility="Collapsed" Padding="6,1" Margin="0,0,10,4"
+           Foreground="{DynamicResource Ink}" ToolTip="取消暂停并回到最新日志，保留当前筛选"/>
    <TextBlock x:Name="Status" Text="最近 500 行 · 单局明细仅保存在文件中" TextWrapping="Wrap"/>
   </WrapPanel>
   <RichTextBox x:Name="ConsoleText" IsUndoEnabled="False" ScrollViewer.ScrollChanged="ConsoleScrolled" FontFamily="Consolas" FontSize="13" IsReadOnly="True" Padding="10"

@@ -22,12 +22,26 @@ public partial class EnvironmentLog : System.Windows.Controls.UserControl
         InitializeComponent();
         Module.Items.Add("全部模块");
         Module.SelectedIndex = 0;
-        Follow.Checked += (_,_) => ConsoleText.ScrollToEnd();
+        Follow.Checked += (_,_) =>
+        {
+            Refresh();
+            ConsoleText.ScrollToEnd();
+        };
+        Pause.Unchecked += (_,_) => Refresh();
         timer.Tick += (_, _) => Refresh();
         IsVisibleChanged += (_, _) => { timer.IsEnabled = IsVisible; if (IsVisible) Refresh(); };
     }
 
     private void Filter(object sender, RoutedEventArgs args) => revision = -1;
+
+    private void JumpToLatest(object sender, RoutedEventArgs e)
+    {
+        ConsoleText.Selection.Select(ConsoleText.Document.ContentEnd, ConsoleText.Document.ContentEnd);
+        Follow.IsChecked = true;
+        Pause.IsChecked = false;
+        Refresh();
+        ConsoleText.ScrollToEnd();
+    }
 
     private void ConsoleScrolled(object sender, ScrollChangedEventArgs e)
     {
@@ -48,8 +62,15 @@ public partial class EnvironmentLog : System.Windows.Controls.UserControl
 
     private void Refresh()
     {
-        if (Pause.IsChecked == true || receiver.Log is not { } log || revision == log.Revision) return;
-        if (revision >= 0 && !ConsoleText.Selection.IsEmpty) return;
+        if (receiver.Log is not { } log || revision == log.Revision) return;
+        // Keep the visible snapshot stable even when the rolling buffer drops old lines.
+        if (revision >= 0 && (Follow.IsChecked != true || !ConsoleText.Selection.IsEmpty))
+        {
+            Latest.Visibility = Visibility.Visible;
+            return;
+        }
+        if (Pause.IsChecked == true) return;
+        Latest.Visibility = Visibility.Collapsed;
         revision = log.Revision;
         double offset = ConsoleText.VerticalOffset;
         string query = Search.Text.Trim();

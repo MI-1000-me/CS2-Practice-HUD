@@ -165,6 +165,16 @@ class Test
                 modules.SelectedItem="Environment";
                 await Task.Delay(450);
                 Check(LogText().Contains("[Environment/") && !LogText().Contains("[System/INFO]"),"filter log module");
+                var follow=(CheckBox)logView.FindName("Follow");
+                follow.IsChecked=false;
+                string frozen=LogText();
+                panel.Modes.Failure(new IOException("Simulated log entry"));
+                await Task.Delay(450);
+                var latest=(Button)logView.FindName("Latest");
+                Check(LogText()==frozen && latest.IsVisible,"log stays fixed while reading");
+                Click(latest);
+                Check(LogText().Contains("Operation failed reason=IOException") && !LogText().Contains("[System/INFO]") &&
+                    follow.IsChecked==true,"catch up without clearing module filter");
                 modules.SelectedIndex=0;
                 Click((Button)tabs.Children[0]);
                 Click(Element<Button>("Theme"));

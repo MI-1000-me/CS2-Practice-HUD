@@ -75,7 +75,7 @@ public partial class MainWindow : Window
         var button = new Button { Content = content, ToolTip = label, Height = 42,
             Margin = new Thickness(0, index is 1 or 3 or 5 ? 14 : 2, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(button, label);
-button.Style = (Style)FindResource("TabLink");
+        button.Style = (Style)FindResource("TabLink");
         button.Click += (_,_) => SelectPage(index);
         return button;
     }
@@ -131,7 +131,7 @@ button.Style = (Style)FindResource("TabLink");
         Footer.Margin = new Thickness(inset,0,inset,0);
         Print.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
         Bars.Width = width <= 1060 ? 80 : width <= 1110 ? 100 : 132;
-        ProductName.Visibility = Rule.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
+        ProductName.Visibility = Rule.Visibility = width < 670 ? Visibility.Collapsed : Visibility.Visible;
         Logo.Width = small ? 63 : 84;
         Logo.Height = small ? 17 : 21;
         Rule.Margin = new Thickness(small ? 8 : 14,0,small ? 8 : 14,0);

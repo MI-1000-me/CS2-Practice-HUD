@@ -50,7 +50,9 @@
             </ScrollViewer>
           </DockPanel>
         </Border>
-        <ContentControl Background="{DynamicResource Paper}" x:Name="Workspace" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Focusable="False"/>
+        <Border Background="{DynamicResource Paper}">
+          <ContentControl x:Name="Workspace" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Focusable="False"/>
+        </Border>
       </DockPanel>
       <Border Grid.Row="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
         <DockPanel x:Name="Footer" TextElement.Foreground="{DynamicResource Quiet}" TextElement.FontSize="12">

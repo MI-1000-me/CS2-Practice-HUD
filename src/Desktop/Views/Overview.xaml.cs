@@ -9,7 +9,7 @@ namespace PracticeHud.Desktop.Views;
 public partial class Overview : UserControl
 {
     private readonly bool detail;
-    private readonly TextBlock[] values = new TextBlock[5];
+    private readonly TextBlock[] values = new TextBlock[3];
     private PracticeReport report = new(null, []);
     private PracticeRun[] runs = [];
     private Guid? selected;
@@ -26,26 +26,24 @@ public partial class Overview : UserControl
             Exports.Visibility = Visibility.Visible;
             Trend.Visibility = Details.Visibility = Visibility.Collapsed;
         }
-        string[] labels = ["急停率", "合格", "不合格", "不确定", "已排除"];
-        string[] colors = ["Ink","Pass","Fail","Ink","Ink"];
+        string[] labels = ["急停率", "有效判定", "总射击数"];
         for (int i=0; i<labels.Length; i++)
         {
             var group = new StackPanel { Margin = new Thickness(0,4,0,4) };
             group.Children.Add(new TextBlock { Text=labels[i], Style=(Style)FindResource("Note") });
             var value = new TextBlock { FontSize=30, FontFamily=new("Segoe UI"),
                 FontWeight=FontWeights.SemiBold, Text="—" };
-            value.SetResourceReference(ForegroundProperty, colors[i]);
+            value.SetResourceReference(ForegroundProperty, "Ink");
             group.Children.Add(values[i]=value);
             Metrics.Children.Add(group);
         }
-        Metrics.ToolTip = "急停率 = 合格 ÷（合格 + 不合格）。不确定和排除项不计入。";
         Render();
     }
 
     private void ResizeOverview(object sender, SizeChangedEventArgs e)
     {
         if (!detail && (e.PreviousSize.Width < 720) != (ActualWidth < 720)) DrawTrend();
-        Metrics.Columns = ActualWidth < 720 ? 3 : 5;
+        foreach (var value in values) value.FontSize = ActualWidth < 540 ? 21 : 30;
         SizeTable();
         bool compact = ActualWidth < 720;
         ColumnLabels.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
@@ -104,7 +102,11 @@ public partial class Overview : UserControl
             column.Children.Add(new TextBlock { Text=run.Started.LocalDateTime.ToString("MM-dd"),
                 Style=(Style)FindResource("Note"), Height=22, VerticalAlignment=VerticalAlignment.Center,
                 HorizontalAlignment=HorizontalAlignment.Center });
-            Bars.Children.Add(column);
+            var link = new Button { Content = column, Style = (Style)FindResource("ReviewLink"),
+                VerticalAlignment = VerticalAlignment.Bottom, ToolTip = column.ToolTip };
+            System.Windows.Automation.AutomationProperties.SetName(link, $"复盘 {column.ToolTip}");
+            link.Click += (_,_) => Navigate?.Invoke(run.Id);
+            Bars.Children.Add(link);
         }
     }
 
@@ -163,9 +165,13 @@ public partial class Overview : UserControl
 
     private void UpdateTotals(PracticeRun? run)
     {
-        int?[] counts = [run?.Good,run?.Bad,run?.Uncertain,run?.Excluded];
-        values[0].Text=Rate(run);
-        for (int i=0;i<counts.Length;i++) values[i+1].Text=counts[i]?.ToString() ?? "—";
+        values[0].Text = Rate(run);
+        values[1].Text = run == null ? "—" : (run.Good + run.Bad).ToString();
+        values[2].Text = run?.Total.ToString() ?? "—";
+        Passed.Text = $"合格  {run?.Good ?? 0}";
+        Failed.Text = $"不合格  {run?.Bad ?? 0}";
+        Other.Text = $"不确定  {run?.Uncertain ?? 0}    已排除  {run?.Excluded ?? 0}";
+        if (run?.VerifiedRate != null) Other.Text += $"    已验证  {run.VerifiedGood + run.VerifiedBad}";
     }
 
     private static string Clock(long? ms, bool precise=false)

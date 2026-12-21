@@ -58,7 +58,14 @@
     </UniformGrid>
    </Border>
    <Border x:Name="Totals" Style="{StaticResource Card}" Margin="0,12,0,0">
-    <UniformGrid x:Name="Metrics" Columns="5"/>
+    <StackPanel ToolTip="训练急停率 = 合格 ÷ 有效判定。仅合格和不合格计入有效判定，验证数据单独统计。">
+     <UniformGrid x:Name="Metrics" Columns="3"/>
+     <WrapPanel Margin="0,6,0,0">
+      <TextBlock x:Name="Passed" Foreground="{DynamicResource Pass}" Margin="0,0,18,0"/>
+      <TextBlock x:Name="Failed" Foreground="{DynamicResource Fail}" Margin="0,0,18,0"/>
+      <TextBlock x:Name="Other" Style="{StaticResource Note}" TextWrapping="Wrap"/>
+     </WrapPanel>
+    </StackPanel>
    </Border>
    <Border x:Name="Trend" Style="{StaticResource Card}" Margin="0,14,0,0">
     <StackPanel>
@@ -85,7 +92,7 @@
    <Border Style="{StaticResource Card}" Padding="14,0">
      <StackPanel>
       <Grid x:Name="ColumnLabels" Height="36"/>
-      <TextBlock x:Name="Empty" Text="等待本地练习中的开枪记录" Style="{StaticResource Note}" Margin="0,24"/>
+      <TextBlock x:Name="Empty" Text="在标题栏选择本地练习，进入地图开枪后即可查看记录。" TextWrapping="Wrap" Style="{StaticResource Note}" Margin="0,24"/>
       <ItemsControl x:Name="Shots" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" VirtualizingPanel.ScrollUnit="Pixel">
        <ItemsControl.Template>
         <ControlTemplate TargetType="ItemsControl">

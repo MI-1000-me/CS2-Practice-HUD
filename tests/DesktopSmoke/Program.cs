@@ -202,6 +202,7 @@ class Test
                 panel.Width=previousWidth;
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Click(Find<Button>("Back"));
+                Check(Rows().Items[1] is Overview.Entry { LastViewed:true },"return highlights last viewed burst");
                 Click(Find<Button>("Back"));
                 Check(Rows().Items.Count==10,"Return to run list");
                 Enter(1);

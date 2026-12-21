@@ -144,7 +144,7 @@
        <ItemsControl.Template>
         <ControlTemplate TargetType="ItemsControl">
          <ScrollViewer x:Name="RowsScroll" CanContentScroll="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="True">
-          <VirtualizingStackPanel IsItemsHost="True"/>
+          <VirtualizingStackPanel x:Name="RowsPanel" IsItemsHost="True"/>
          </ScrollViewer>
         </ControlTemplate>
        </ItemsControl.Template>
@@ -181,6 +181,11 @@
           <DataTrigger Binding="{Binding Tag,RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="Compact">
            <Setter TargetName="Wide" Property="Visibility" Value="Collapsed"/>
            <Setter TargetName="Compact" Property="Visibility" Value="Visible"/>
+          </DataTrigger>
+          <DataTrigger Binding="{Binding LastViewed}" Value="True">
+           <Setter TargetName="RowSurface" Property="Background" Value="{DynamicResource Hover}"/>
+           <Setter TargetName="RowSurface" Property="BorderThickness" Value="3,1,0,0"/>
+           <Setter TargetName="RowSurface" Property="BorderBrush" Value="{DynamicResource Label}"/>
           </DataTrigger>
           <DataTrigger Binding="{Binding First}" Value="True">
            <Setter TargetName="RowSurface" Property="Background" Value="{DynamicResource Hover}"/>

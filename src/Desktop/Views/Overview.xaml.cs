@@ -145,6 +145,8 @@ public partial class Overview : UserControl
 
     private double groupOffset,outerOffset,listOffset,listOuterOffset;
     private int? group;
+    private int? lastViewedShot;
+    private int initialPosition;
     private string groupTitle="";
     private BurstReview.Range range;
     private PracticeRun? pinned;
@@ -167,6 +169,7 @@ public partial class Overview : UserControl
     internal enum RowType { Session, Burst, Shot }
     internal sealed record Entry(string[] Fields,Action? Open, RowType Type, bool First)
     {
+        public bool LastViewed { get; init; }
         public string Primary => Type == RowType.Session ? Fields[0] : $"{Fields[0]}  ·  {Fields[1]}";
         public string Secondary => Type switch
         {
@@ -284,6 +287,7 @@ public partial class Overview : UserControl
                     ()=>{
                         if (group == null)
                         {
+                            initialPosition=position;
                             groupOffset=Offset;
                             outerOffset=Scroll.VerticalOffset;
                             BurstList.ItemsSource=entries;
@@ -295,6 +299,8 @@ public partial class Overview : UserControl
                         pinned=displayed;
                         Move(0);
                     });
+                if (lastViewedShot != null && rows[burst.Start].Number >= lastViewedShot && first.Number <= lastViewedShot)
+                    entries[^1] = entries[^1] with { LastViewed = true };
             }
         }
         else
@@ -356,6 +362,7 @@ public partial class Overview : UserControl
         listOuterOffset=selected==null ? Scroll.VerticalOffset : 0;
         listOffset=selected==null ? Offset : 0;
         selected=null;
+        lastViewedShot=null;
         WeaponFilter.Clear();
         BadOnly.IsChecked=false;
         selected=id; group=null; pinned=null; ExportStatus.Text=""; Move(0);
@@ -365,9 +372,23 @@ public partial class Overview : UserControl
     {
         if (group != null)
         {
+            bool switched = BurstList.SelectedIndex != initialPosition;
+            lastViewedShot = pinned!.Shots[range.First].Number;
             group=null;
             if (groupOffset==0) pinned=null;
             Move(groupOffset,outerOffset);
+            // Preserve the exact offset unless the user navigated to a different burst.
+            if (switched)
+            {
+                var rows = entries;
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (entries != rows) return;
+                    int index = rows.FindIndex(row => row.LastViewed);
+                    if (index >= 0 && Shots.Template.FindName("RowsPanel", Shots) is VirtualizingStackPanel panel)
+                        panel.BringIndexIntoViewPublic(index);
+                }, System.Windows.Threading.DispatcherPriority.Loaded);
+            }
         }
         else { selected=null; pinned=null; Move(listOffset,listOuterOffset); }
     }

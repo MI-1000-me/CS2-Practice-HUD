@@ -142,24 +142,30 @@ class Test
                 Click((Button)tabs.Children[5]);
                 Check(ws.Content is EnvironmentLog && panel.Modes.Entries.Count>0,"environment log connected");
                 await Task.Delay(400);
-                var console = (TextBox)((EnvironmentLog)ws.Content).FindName("ConsoleText");
-                Check(console.IsReadOnly && console.Text.Contains("[System/INFO]") && console.Text.Contains("[Environment/"), "runtime log connected");
+                var console = (RichTextBox)((EnvironmentLog)ws.Content).FindName("ConsoleText");
+                string LogText()=>new System.Windows.Documents.TextRange(console.Document.ContentStart,console.Document.ContentEnd).Text;
+                Check(console.IsReadOnly && LogText().Contains("[System/INFO]") && LogText().Contains("[Environment/"), "runtime log connected");
                 var logView=(EnvironmentLog)ws.Content;
                 var filter=(TextBox)logView.FindName("Search");
                 var pause=(CheckBox)logView.FindName("Pause");
                 Check(filter.Background == logView.FindResource("Intro"), "search follows log theme");
                 pause.IsChecked=true;
-                var original=console.Text;
+                var original=LogText();
                 filter.Text="environment/";
                 await Task.Delay(450);
-                Check(console.Text==original,"log pause preserves display");
+                Check(LogText()==original,"log pause preserves display");
                 pause.IsChecked=false;
                 await Task.Delay(450);
-                Check(console.Text.Contains("[Environment/") && !console.Text.Contains("[System/INFO]"),
+                Check(LogText().Contains("[Environment/") && !LogText().Contains("[System/INFO]"),
                     "log resumes with case-insensitive filter");
                 filter.Clear();
                 await Task.Delay(450);
-                Check(console.Text.Contains("[System/INFO]"),"reset log search");
+                Check(LogText().Contains("[System/INFO]"),"reset log search");
+                var modules=(ComboBox)logView.FindName("Module");
+                modules.SelectedItem="Environment";
+                await Task.Delay(450);
+                Check(LogText().Contains("[Environment/") && !LogText().Contains("[System/INFO]"),"filter log module");
+                modules.SelectedIndex=0;
                 Click((Button)tabs.Children[0]);
                 Click(Element<Button>("Theme"));
                 ItemsControl Rows()=>Find<ItemsControl>("Shots");

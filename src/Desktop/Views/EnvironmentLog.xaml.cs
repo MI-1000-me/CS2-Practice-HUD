@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Threading;
+using System.Windows.Controls;
+using System.Windows.Documents;
 using PracticeHud.Transport;
 
 namespace PracticeHud.Desktop.Views;
@@ -18,19 +20,63 @@ public partial class EnvironmentLog : System.Windows.Controls.UserControl
     {
         this.receiver = receiver;
         InitializeComponent();
+        Module.Items.Add("全部模块");
+        Module.SelectedIndex = 0;
+        Follow.Checked += (_,_) => ConsoleText.ScrollToEnd();
         timer.Tick += (_, _) => Refresh();
         IsVisibleChanged += (_, _) => { timer.IsEnabled = IsVisible; if (IsVisible) Refresh(); };
     }
 
     private void Filter(object sender, RoutedEventArgs args) => revision = -1;
 
+    private void ConsoleScrolled(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.VerticalChange < 0 && e.ExtentHeightChange == 0 && e.ViewportHeightChange == 0)
+            Follow.IsChecked = false;
+    }
+
+    private void CopySelection(object sender, RoutedEventArgs e)
+    {
+        if (ConsoleText.Selection.IsEmpty) { Status.Text = "请先选中日志文本。"; return; }
+        try
+        {
+            Clipboard.SetText(ConsoleText.Selection.Text);
+            Status.Text = "已复制选中的日志。";
+        }
+        catch (System.Runtime.InteropServices.ExternalException) { Status.Text = "剪贴板忙，请重试。"; }
+    }
+
     private void Refresh()
     {
         if (Pause.IsChecked == true || receiver.Log is not { } log || revision == log.Revision) return;
+        if (revision >= 0 && !ConsoleText.Selection.IsEmpty) return;
         revision = log.Revision;
         double offset = ConsoleText.VerticalOffset;
-        var lines = log.Recent().Where(line => line.Contains(Search.Text.Trim(), StringComparison.OrdinalIgnoreCase));
-        ConsoleText.Text = string.Join(Environment.NewLine, lines);
+        string query = Search.Text.Trim();
+        string? level = (Level.SelectedItem as ComboBoxItem)?.Content as string;
+        var paragraph = new Paragraph { Margin = default };
+        foreach (string line in log.Recent())
+        {
+            // [time] [module/level] message. Never infer severity from message text.
+            int start = line.IndexOf("] [",StringComparison.Ordinal);
+            int end = start < 0 ? -1 : line.IndexOf(']',start+3);
+            var tag = end < 0 ? Array.Empty<string>() : line[(start+3)..end].Split('/',2);
+            string source = tag.ElementAtOrDefault(0) ?? "";
+            string severity = tag.ElementAtOrDefault(1) ?? "";
+            if (source.Length > 0 && !Module.Items.Contains(source)) Module.Items.Add(source);
+            if (Level.SelectedIndex > 0 && level != severity ||
+                Module.SelectedIndex > 0 && (string)Module.SelectedItem != source ||
+                !line.Contains(query, StringComparison.OrdinalIgnoreCase)) continue;
+            if (paragraph.Inlines.Count > 0) paragraph.Inlines.Add(new LineBreak());
+            var run = new Run(line);
+            run.SetResourceReference(TextElement.ForegroundProperty, severity switch
+            {
+                "ERROR" => "Fail", "WARN" => "Caution", _ => "Ink"
+            });
+            paragraph.Inlines.Add(run);
+        }
+        ConsoleText.Document = new FlowDocument(paragraph) { PagePadding = new Thickness(0),
+            FontFamily = ConsoleText.FontFamily, FontSize = ConsoleText.FontSize };
         if (Follow.IsChecked == true) ConsoleText.ScrollToEnd();
         else ConsoleText.ScrollToVerticalOffset(offset);
         if (log.Failed) Status.Text = "部分日志未能写入，请检查磁盘空间和目录权限。";

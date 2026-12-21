@@ -314,8 +314,82 @@ separate.Add(good with { Shot=good.Shot with { Source=RatingSource.Verified } })
 separate.Add(result);
 Check(separate.Report.Current is { VerifiedRate:100, Rate:0, Total:2 }, "verified and reference rates stay separate");
 
+// 模拟索引替换失败，随后重试并多次重启，归档应恰好一次。
+var retryPath = Path.Combine(Path.GetTempPath(), $"retry-{Guid.NewGuid():N}.json");
+var indexPath = Path.Combine(Path.ChangeExtension(retryPath,"runs"),"index.json");
+try
+{
+    var retry = new PracticeJournal(retryPath);
+    retry.Begin("first");
+    retry.Add(good);
+    Directory.CreateDirectory(indexPath+".tmp");
+    try
+    {
+        retry.End();
+        await retry.FlushAsync();
+        Check(retry.Warning != null && !File.Exists(indexPath), "failed save leaves index unpublished");
+    }
+    finally { Directory.Delete(indexPath+".tmp"); }
+    retry.Begin("second");
+    retry.Add(result);
+    retry.End(RunEnd.Exit);
+    retry.End();
+    await retry.FlushAsync();
+    for (int i=0; i<3; i++)
+        Check(retry.Warning == null && new PracticeJournal(retryPath).Report.History
+            .Select(r=>r.Map).SequenceEqual(["second","first"]), "retry and restart "+i);
+    File.WriteAllText(indexPath,"[");
+    var damagedIndex = new PracticeJournal(retryPath);
+    damagedIndex.Begin("memory");
+    damagedIndex.Add(good);
+    damagedIndex.End();
+    await damagedIndex.FlushAsync();
+    Check(damagedIndex.Warning != null && File.ReadAllText(indexPath)=="[", "retain truncated index");
+}
+finally { RemoveStore(retryPath); }
+
+var mixedPath = Path.Combine(Path.GetTempPath(), $"mixed-{Guid.NewGuid():N}.json");
+try
+{
+    Assessment[] cases = [good, result, good with { Verdict=Verdict.Uncertain },
+        result with { Verdict=Verdict.Excluded }, good with { Shot=good.Shot with { Source=RatingSource.Verified } },
+        result with { Shot=result.Shot with { Source=RatingSource.Verified } }];
+    var mixed = new PracticeJournal(mixedPath);
+    long baseline = GC.GetTotalMemory(true);
+    var timer = System.Diagnostics.Stopwatch.StartNew();
+    mixed.Begin("mixed",0);
+    for (int i=0; i<100000; i++)
+    {
+        var item = cases[i%cases.Length];
+        var motion = item.Shot.Motion with { Tick=i, Time=TimeSpan.FromMilliseconds(i*300L) };
+        mixed.Add(item with { Shot=item.Shot with { Motion=motion } });
+    }
+    long heap = GC.GetTotalMemory(true)-baseline;
+    mixed.End(now:30000000);
+    await mixed.FlushAsync();
+    var restoredRun = new PracticeJournal(mixedPath).Report.History.Single();
+    Check(restoredRun is { Good:16667, Bad:16667, Uncertain:16667, Excluded:16667,
+        VerifiedGood:16666, VerifiedBad:16666, Shots.Count:100000 } &&
+        restoredRun.Shots.SequenceEqual(mixed.Report.History.Single().Shots), "100k mixed rows and totals");
+    var csvPath = Path.Combine(Path.ChangeExtension(mixedPath,"runs"),"mixed.csv");
+    using (var writer = new StreamWriter(csvPath)) PracticeCsv.Write(writer,[restoredRun]);
+    int n = 0;
+    // 本夹具的文本字段不含逗号或换行。
+    foreach (var line in File.ReadLines(csvPath).Skip(1))
+    {
+        var fields = line.Split(',');
+        var item = cases[n++%cases.Length];
+        if (fields[8]!=n.ToString() || fields[12]!=ReviewLabels.Result(item.Verdict) ||
+            fields[14]!=n.ToString() || fields[17]!=ReviewLabels.Source(item.Shot.Source))
+            throw new Exception($"CSV mismatch at {n}");
+    }
+    Check(n==100000,"100k CSV order, verdict, group and source");
+    Console.WriteLine($"100k mixed {timer.ElapsedMilliseconds}ms, managed heap delta {heap} bytes");
+}
+finally { RemoveStore(mixedPath); }
+
 // ST-01: lose one run at a time, keep every unaffected file and continue saving.
-foreach (var damage in new[] { "missing", "invalid-json", "invalid-row" })
+foreach (var damage in new[] { "missing", "invalid-json", "invalid-row", "wrong-verdict", "wrong-number", "wrong-source" })
 {
     var path = Path.Combine(Path.GetTempPath(), $"archive-{Guid.NewGuid():N}.json");
     try
@@ -330,9 +404,15 @@ foreach (var damage in new[] { "missing", "invalid-json", "invalid-row" })
         await seed.FlushAsync();
         var badId = seed.Report.History[1].Id;
         var badFile = Path.Combine(Path.ChangeExtension(path,"runs"), $"{badId:N}.json");
+        var row = seed.Report.History[1].Shots[0];
         var corrupt = damage switch {
             "missing" => null, "invalid-json" => "{",
-            _ => System.Text.Json.JsonSerializer.Serialize(new[]{seed.Report.History[1].Shots[0] with { Speed=-1 }})
+            _ => System.Text.Json.JsonSerializer.Serialize(new[]{damage switch {
+                "wrong-verdict" => row with { Verdict=Verdict.Bad },
+                "wrong-number" => row with { Number=2 },
+                "wrong-source" => row with { Source=RatingSource.Verified },
+                _ => row with { Speed=-1 }
+            }})
         };
         if (corrupt == null) File.Delete(badFile); else File.WriteAllText(badFile,corrupt);
         var restored = new PracticeJournal(path);

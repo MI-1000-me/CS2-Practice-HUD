@@ -107,6 +107,18 @@ using (var invalid = new MemoryStream(new byte[]{0xff,0xff,0xff,0x7f}))
     catch (InvalidDataException) { Console.WriteLine("PASS reject excessive frame size"); }
 }
 Assert(receiver.State.Score.Uncertain == 0 && receiver.Journal.Report.History[0].Uncertain == 1, "reset at next map, retain past death");
+// 反复中断并重新同步，死亡结算一次，断开时丢弃未结算枪。
+for (int cycle=0; cycle<64; cycle++)
+{
+    await Replay(Make(Kind.Map) with { Map="cycle"+cycle }, Make(Kind.Spawn),
+        Make(Kind.Shot) with { Weapon="test" }, Make(Kind.Death), Make(Kind.Spawn,2),
+        Make(Kind.Shot,2) with { Weapon="test" }, Make(Kind.Inactive), Make(Kind.Inactive));
+    if (receiver.Journal.Report.Current != null || receiver.State.Map != null ||
+        receiver.Journal.Report.History[0] is not { Total:1, Uncertain:1, Status:RunEnd.Interrupted })
+        throw new Exception("interruption cycle "+cycle);
+}
+Assert(receiver.Journal.Report.History.Select(r=>r.Map).SequenceEqual(
+    Enumerable.Range(34,30).Reverse().Select(i=>"cycle"+i)), "64 interruptions retain latest 30 distinct runs");
 var burst = new Receiver();
 Packet Moving(Kind k, int tick) => Make(k,tick) with {Grounded=true,X=95,Weapon="test",MaxSpeed=200};
 Packet[] sequence = [map, Make(Kind.Spawn), Moving(Kind.Sample, 3),

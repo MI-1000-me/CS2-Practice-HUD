@@ -4,7 +4,7 @@
 
 ## 使用方式
 
-按 Alt+7 进入日志页。搜索框匹配本次启动最近 500 行中的任意文本，例如 `/WARN` 或 `Transport`。暂停刷新仅暂停显示。打开日志目录可访问 `%LocalAppData%\CS2PracticeHud\logs`。
+从导航栏进入日志页。搜索框匹配本次启动最近 500 行中的任意文本，例如 `/WARN` 或 `Transport`。暂停刷新仅暂停显示。打开日志目录可访问 `%LocalAppData%\CS2PracticeHud\logs`。
 
 点击「导出诊断包」选择本地 ZIP 路径。导出按队列中的文件长度截取，压缩期间继续记录。包内含可用的 `latest.log`、`practice-debug.log` 及 `config-snapshot.json`。配置取导出时的分界规则、已知武器覆盖值、系统和运行时版本及日志丢失计数。首次练习前可能没有单局文件。重启后两份日志可能来自不同会话，核对 BEGIN 和运行日志中的练习 ID。旧环境明细和 Game Bar 容器的原始异常日志不打包。不会自动上传。
 

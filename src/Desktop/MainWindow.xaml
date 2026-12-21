@@ -4,7 +4,7 @@
     WindowStartupLocation="CenterScreen" Background="{DynamicResource Chrome}"
     Foreground="{DynamicResource Ink}" FontSize="14" Language="zh-CN" FontFamily="Microsoft YaHei UI" TextOptions.TextRenderingMode="Grayscale"
     TextOptions.TextFormattingMode="Display" UseLayoutRounding="True"
-    PreviewKeyDown="Shortcut" StateChanged="StateChangedHandler" SizeChanged="ResizePanel">
+    StateChanged="StateChangedHandler" SizeChanged="ResizePanel">
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="36" ResizeBorderThickness="6" GlassFrameThickness="0" UseAeroCaptionButtons="False" CornerRadius="0"/>
   </WindowChrome.WindowChrome>
@@ -60,13 +60,6 @@
       </Border>
       <Border Grid.Row="3" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
         <DockPanel x:Name="Footer" TextElement.Foreground="{DynamicResource Quiet}" TextElement.FontSize="12">
-          <Button DockPanel.Dock="Right" Margin="0,2,-7,2" Padding="7,0" Click="OpenSwitcher" ToolTip="快速切换页面 (Ctrl+K)" AutomationProperties.Name="快速切换">
-            <StackPanel Orientation="Horizontal">
-              <Control Focusable="False" Width="18" Height="18" Template="{StaticResource Icon.keyboard}" />
-              <TextBlock Text="快速切换" Margin="8,0" VerticalAlignment="Center"/>
-              <Border Style="{StaticResource Hint}" Background="{DynamicResource Hover}"><TextBlock Text="Ctrl K"/></Border>
-            </StackPanel>
-          </Button>
           <Button x:Name="EnvironmentButton" DockPanel.Dock="Right" VerticalAlignment="Center" Padding="8,4"
                   Margin="4,0,8,0" Click="ManageEnvironment" ToolTip="检测或切换游戏环境" AutomationProperties.Name="游戏环境"/>
           <StackPanel Orientation="Horizontal">
@@ -75,25 +68,6 @@
             </Border>
             <TextBlock x:Name="GameStatus" Text="插件未连接" Margin="10,0,0,0" VerticalAlignment="Center"/>
           </StackPanel>
-        </DockPanel>
-      </Border>
-    </Grid>
-    <Grid x:Name="Overlay" Visibility="Collapsed" Background="#44000000" MouseLeftButtonDown="OutsideClick" KeyboardNavigation.TabNavigation="Cycle">
-      <Border Width="382" VerticalAlignment="Center" MaxHeight="{Binding ActualHeight,ElementName=Overlay}" CornerRadius="11"
-              Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
-        <DockPanel TextElement.FontSize="13">
-          <Border DockPanel.Dock="Top" Padding="18,11,15,11" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Line}">
-            <DockPanel TextElement.Foreground="{DynamicResource Label}">
-              <Button DockPanel.Dock="Right" Click="Dismiss" AutomationProperties.Name="关闭快速切换">
-                <Border Style="{StaticResource Hint}"><TextBlock Text="Esc"/></Border>
-              </Button>
-              <Control Focusable="False" Width="18" Height="18" Template="{StaticResource Icon.keyboard}" />
-              <TextBlock Margin="9,0" VerticalAlignment="Center" Text="快速切换"/>
-            </DockPanel>
-          </Border>
-          <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
-            <StackPanel x:Name="Choices" Margin="6"/>
-          </ScrollViewer>
         </DockPanel>
       </Border>
     </Grid>

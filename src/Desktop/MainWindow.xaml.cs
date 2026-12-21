@@ -5,7 +5,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media.Animation;
 using PracticeHud.Desktop.Views;
 
 namespace PracticeHud.Desktop;
@@ -44,8 +43,7 @@ public partial class MainWindow : Window
         for (int i = 0; i < Pages.Length; i++)
         {
             views[i] ??= new Grid();
-            Tabs.Children.Add(CreateLink(i, false));
-            Choices.Children.Add(CreateLink(i, true));
+            Tabs.Children.Add(CreateLink(i));
         }
         Width = Math.Min(Width, SystemParameters.WorkArea.Width * .95);
         Height = Math.Min(Height, SystemParameters.WorkArea.Height * .94);
@@ -63,37 +61,22 @@ public partial class MainWindow : Window
         if (views[selected] is Overview page) page.Update(data, message);
     }
 
-    private Button CreateLink(int index, bool choice)
+    private Button CreateLink(int index)
     {
         var (label, icon) = Pages[index];
         var content = new DockPanel();
-        if (choice)
-        {
-            var hint = new Border { Style = (Style)FindResource("Hint"), Child = new TextBlock { Text = $"Alt + {index + 1}" } };
-            DockPanel.SetDock(hint, Dock.Right);
-            content.Children.Add(hint);
-        }
         content.Children.Add(new Control { Template = (ControlTemplate)FindResource("Icon." + icon),
-            Focusable = false, Width = 18, Height = 18, Margin = new Thickness(0,0,choice ? 10 : 8,0) });
+            Focusable = false, Width = 18, Height = 18, Margin = new Thickness(0,0,8,0) });
         content.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
         var button = new Button { Content = content, HorizontalContentAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(button, label);
-        AutomationProperties.SetAcceleratorKey(button, $"Alt+{index+1}");
-        if (choice)
-        {
-            button.Padding = new Thickness(12,9,10,9);
-            button.GotKeyboardFocus += (_,_) => button.SetResourceReference(BackgroundProperty,"Hover");
-            button.LostKeyboardFocus += (_,_) => button.ClearValue(BackgroundProperty);
-        }
-        else button.Style = (Style)FindResource("TabLink");
+button.Style = (Style)FindResource("TabLink");
         button.Click += (_,_) => SelectPage(index);
         return button;
     }
 
     private void SelectPage(int index, bool focus = true)
     {
-        Overlay.Visibility = Visibility.Collapsed;
-        Shell.IsEnabled = true;
         selected = index;
         Workspace.Content = views[index];
         UpdatePractice(report, warning);
@@ -198,20 +181,6 @@ public partial class MainWindow : Window
             : LeftEdge(edge) + edge.ActualWidth - Rail.ViewportWidth);
     }
 
-    private void OpenSwitcher(object sender, RoutedEventArgs e)
-    {
-        Overlay.Visibility = Visibility.Visible;
-        Shell.IsEnabled = false;
-        if (SystemParameters.ClientAreaAnimation)
-            Overlay.BeginAnimation(OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(120)));
-        Overlay.UpdateLayout();
-        ((Button)Choices.Children[selected]).Focus();
-    }
-    private void Dismiss(object sender, RoutedEventArgs e) => SelectPage(selected);
-    private void OutsideClick(object sender, MouseButtonEventArgs e)
-    {
-        if (e.OriginalSource == Overlay) Dismiss(sender,e);
-    }
     private static int Move(int position, Key key, Key previous, Key next) =>
         key == previous ? (position+Pages.Length-1)%Pages.Length :
         key == next ? (position+1)%Pages.Length :
@@ -221,29 +190,6 @@ public partial class MainWindow : Window
     {
         int index = Move(selected,e.Key,Key.Left,Key.Right);
         if (index >= 0) { e.Handled = true; SelectPage(index); }
-    }
-
-    private void Shortcut(object sender, KeyEventArgs e)
-    {
-        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-        bool open = Overlay.IsVisible;
-        if (Keyboard.Modifiers == ModifierKeys.Control && key == Key.K)
-        {
-            e.Handled = true;
-            if (e.IsRepeat) return;
-            if (open) Dismiss(sender,e); else OpenSwitcher(sender,e);
-        }
-        else if (Keyboard.Modifiers == ModifierKeys.Alt && key >= Key.D1 && key <= Key.D8)
-        {
-            e.Handled = true;
-            SelectPage(key-Key.D1);
-        }
-        else if (open)
-        {
-            if (key == Key.Escape) { e.Handled = true; Dismiss(sender,e); return; }
-            int index = Move(Choices.Children.IndexOf(Keyboard.FocusedElement as UIElement),key,Key.Up,Key.Down);
-            if (index >= 0) { e.Handled = true; ((Button)Choices.Children[index]).Focus(); }
-        }
     }
 
     private void ToggleTheme(object sender, RoutedEventArgs e)

@@ -286,7 +286,7 @@ class Test
                 Check(columns.Orientation==Orientation.Horizontal && columns.Children.Count==3 && columns.Children.Cast<StackPanel>().All(c=>c.Width<=340),"Three weapon columns");
                 var groups=columns.Children.Cast<StackPanel>().ToArray();
                 var names=groups.SelectMany(g=>g.Children.OfType<DockPanel>())
-                    .Select(row=>((TextBlock)row.Children[1]).Text);
+                    .Select(row=>((TextBlock)row.Children[2]).Text);
                 Check(groups.Select(g=>g.Children.Count-1).SequenceEqual(new[]{10,13,11}) &&
                     names.Order().SequenceEqual(WeaponNames.Keys.Select(WeaponNames.Display).Order()),"All 34 weapons once");
                 Capture("weapons-test");
@@ -294,6 +294,11 @@ class Test
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(columns.Orientation==Orientation.Vertical,"Stacked weapon groups");
                 var field=(TextBox)groups[0].Children.OfType<DockPanel>().First().Children[0];
+                string saved=field.Text;
+                field.Text="invalid";
+                Check(field.BorderBrush==panel.FindResource("Fail"),"inline weapon validation");
+                Click(Find<Button>("CancelButton"));
+                Check(field.Text==saved,"discard unsaved limit");
                 field.Text="72.5";
                 panel.WindowState=WindowState.Minimized;
                 await Task.Delay(200);

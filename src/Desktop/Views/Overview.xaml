@@ -36,6 +36,13 @@
            Click="Export" IsEnabled="{Binding IsEnabled,ElementName=Exports}" Visibility="Collapsed"/>
    <TextBlock x:Name="Exclusions" Style="{StaticResource Note}" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap"/>
   </DockPanel>
+ <WrapPanel x:Name="Filters" DockPanel.Dock="Top" Margin="24,8,24,0" Visibility="Collapsed">
+  <TextBlock Text="武器" VerticalAlignment="Center"/>
+  <TextBox x:Name="WeaponFilter" Width="116" Margin="8,0,14,0" Padding="6,3" AutomationProperties.Name="筛选武器"
+           Background="{DynamicResource Intro}" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Ink}"
+           BorderBrush="{DynamicResource Line}" TextChanged="FilterGroups"/>
+  <CheckBox x:Name="BadOnly" Content="仅首枪不合格" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Click="FilterGroups"/>
+ </WrapPanel>
  <ScrollViewer x:Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="24,12" MaxWidth="1320">
    <DockPanel>

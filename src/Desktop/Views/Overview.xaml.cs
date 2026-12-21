@@ -194,6 +194,7 @@ public partial class Overview : UserControl
         Exports.Visibility = detail && !shots ? Visibility.Visible : Visibility.Collapsed;
         ShotExport.Visibility = shots ? Visibility.Visible : Visibility.Collapsed;
         HistoryControls.Visibility = list ? Visibility.Collapsed : Visibility.Visible;
+        Filters.Visibility = groups ? Visibility.Visible : Visibility.Collapsed;
         Back.Content = groups ? "← 场次列表" : "← 射击分组";
         ExportCurrent.Visibility = list ? Visibility.Collapsed : Visibility.Visible;
         ExportCurrent.IsEnabled = run?.Shots.Count > 0;
@@ -235,6 +236,11 @@ public partial class Overview : UserControl
             {
                 var first=rows[burst.First];
                 int id=first.Group;
+                if (BadOnly.IsChecked == true && (id == 0 || first.Verdict != Verdict.Bad)) continue;
+                string query = WeaponFilter.Text.Trim();
+                if (query.Length > 0 && !rows.Skip(burst.Start).Take(burst.Count).Any(shot =>
+                    WeaponNames.Display(shot.Weapon).Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    shot.Weapon.Contains(query, StringComparison.OrdinalIgnoreCase))) continue;
                 bool merged=id!=rows[burst.Start].Group;
                 string label=merged ? $"#{id}–{rows[burst.Start].Group}" : $"#{id}";
                 Row(id==0 ? ["未分组","—",burst.Count.ToString(),"—","—","旧版明细  ›"] :
@@ -272,6 +278,7 @@ public partial class Overview : UserControl
             }
         }
         Shots.ItemsSource=entries;
+        Empty.Text = groups ? "没有符合条件的射击分组。" : "在标题栏选择本地练习，进入地图开枪后即可查看记录。";
         Empty.Visibility = entries.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -300,10 +307,18 @@ public partial class Overview : UserControl
         finally { Exports.IsEnabled = true; }
     }
 
+    private void FilterGroups(object sender, RoutedEventArgs e)
+    {
+        if (selected != null && group == null) Move(0);
+    }
+
     internal void Open(Guid? id)
     {
         listOuterOffset=selected==null ? Scroll.VerticalOffset : 0;
         listOffset=selected==null ? Offset : 0;
+        selected=null;
+        WeaponFilter.Clear();
+        BadOnly.IsChecked=false;
         selected=id; group=null; pinned=null; ExportStatus.Text=""; Move(0);
     }
     private void ShowDetails(object sender, RoutedEventArgs e) => Navigate?.Invoke(null);

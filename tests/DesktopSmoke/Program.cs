@@ -139,7 +139,7 @@ class Test
                 Check(smallMode.Practice.IsEnabled && !smallMode.Online.IsEnabled && smallMode.Launch.IsEnabled,"compact online actions");
                 Capture("environment-light-test",smallMode);
                 smallMode.Close();
-                Click((Button)tabs.Children[6]);
+                Click((Button)tabs.Children[5]);
                 Check(ws.Content is EnvironmentLog && panel.Modes.Entries.Count>0,"environment log connected");
                 await Task.Delay(400);
                 var console = (TextBox)((EnvironmentLog)ws.Content).FindName("ConsoleText");
@@ -261,14 +261,15 @@ class Test
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(!Element<StackPanel>("Print").IsVisible && Find<Panel>("Bars").Children.Count==5,"Compact dashboard");
                 Capture("small-test");
-                Click(Element<Button>("Next"));
-                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                Check(((Button)tabs.Children[7]).IsVisible && !((Button)tabs.Children[0]).IsVisible,"narrow navigation reaches last page");
-                Click(Element<Button>("Prev"));
-                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
-                Check(((Button)tabs.Children[0]).IsVisible,"narrow navigation returns to start");
+                Check(Element<Border>("Navigation").Width==54 && tabs.Children[7].IsVisible &&
+                    Element<Button>("EnvironmentButton").IsVisible,"compact navigation and mode switch");
                 panel.Width=1160;
-                Click((Button)tabs.Children[1]);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Click(Element<Button>("Fold"));
+                Check(Element<Border>("Navigation").Width==54,"manual collapse");
+                Click(Element<Button>("Fold"));
+                Check(Element<Border>("Navigation").Width==174,"manual expand");
+                Click((Button)tabs.Children[6]);
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 var columns=Find<StackPanel>("Fields");
                 Check(columns.Orientation==Orientation.Horizontal && columns.Children.Count==3 && columns.Children.Cast<StackPanel>().All(c=>c.Width<=340),"Three weapon columns");

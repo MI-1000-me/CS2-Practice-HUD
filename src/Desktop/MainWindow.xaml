@@ -11,7 +11,7 @@
   <Grid x:Name="Root">
     <Grid x:Name="Shell">
       <Grid.RowDefinitions>
-        <RowDefinition Height="42"/><RowDefinition Height="Auto"/>
+        <RowDefinition Height="42"/>
         <RowDefinition/><RowDefinition Height="36"/>
       </Grid.RowDefinitions>
       <Border Background="{DynamicResource TitleBar}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
@@ -41,28 +41,24 @@
           </StackPanel>
         </DockPanel>
       </Border>
-      <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
-        <Grid x:Name="Navigation" Height="50">
-          <StackPanel x:Name="Print" Panel.ZIndex="1" IsHitTestVisible="False" Orientation="Horizontal" HorizontalAlignment="Right" TextElement.Foreground="{DynamicResource Quiet}">
+      <DockPanel Grid.Row="1">
+        <Border x:Name="Navigation" Width="174" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+          <DockPanel>
+            <Button x:Name="Fold" DockPanel.Dock="Top" Height="42" Click="ToggleNavigation" FontSize="17" Content="☰"/>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+              <StackPanel x:Name="Tabs" AutomationProperties.Name="主导航"/>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+        <ContentControl Background="{DynamicResource Paper}" x:Name="Workspace" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Focusable="False"/>
+      </DockPanel>
+      <Border Grid.Row="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
+        <DockPanel x:Name="Footer" TextElement.Foreground="{DynamicResource Quiet}" TextElement.FontSize="12">
+          <StackPanel x:Name="Print" DockPanel.Dock="Right" IsHitTestVisible="False" Orientation="Horizontal" HorizontalAlignment="Right" TextElement.Foreground="{DynamicResource Quiet}">
             <Control Focusable="False" Width="19" Height="19" Template="{StaticResource Icon.print-heart}" />
             <Control Focusable="False" Width="132" Height="16" Template="{StaticResource Icon.print-bars}" x:Name="Bars" Margin="11,0" Opacity=".83"/>
             <Control Focusable="False" Width="24" Height="18" Template="{StaticResource Icon.diamonds}" />
           </StackPanel>
-          <ScrollViewer x:Name="Rail" HorizontalContentAlignment="Left" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
-                        Focusable="False" ScrollChanged="Scrolled" PreviewMouseWheel="ScrollRail">
-            <StackPanel x:Name="Tabs" HorizontalAlignment="Left" Orientation="Horizontal" KeyDown="TabKeys" AutomationProperties.Name="主导航"/>
-          </ScrollViewer>
-          <Button x:Name="Prev" Width="32" HorizontalAlignment="Left" Click="PageRail" AutomationProperties.Name="向左滚动导航">
-            <Control Focusable="False" Width="18" Height="18" Template="{StaticResource Icon.next}" RenderTransformOrigin=".5,.5"><Control.RenderTransform><RotateTransform Angle="180"/></Control.RenderTransform></Control>
-          </Button>
-          <Button x:Name="Next" Width="32" HorizontalAlignment="Right" Click="PageRail" AutomationProperties.Name="向右滚动导航"><Control Focusable="False" Width="18" Height="18" Template="{StaticResource Icon.next}" /></Button>
-        </Grid>
-      </Border>
-      <Border Grid.Row="2" Background="{DynamicResource Paper}">
-        <ContentControl x:Name="Workspace" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Focusable="False"/>
-      </Border>
-      <Border Grid.Row="3" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0">
-        <DockPanel x:Name="Footer" TextElement.Foreground="{DynamicResource Quiet}" TextElement.FontSize="12">
           <StackPanel Orientation="Horizontal">
             <Border Width="13" Height="13" CornerRadius="7" Background="{DynamicResource Hover}">
               <Ellipse Fill="{DynamicResource Quiet}" Width="7" Height="7"/>

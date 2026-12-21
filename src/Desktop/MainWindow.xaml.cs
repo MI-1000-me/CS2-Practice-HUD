@@ -4,7 +4,6 @@ using System.Windows.Documents;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Input;
 using PracticeHud.Desktop.Views;
 
 namespace PracticeHud.Desktop;
@@ -13,8 +12,8 @@ public partial class MainWindow : Window
 {
     private static readonly (string Name, string Icon)[] Pages =
     [
-        ("总览","grid"), ("设置","gear"), ("练习数据","chart"), ("分析","trend"),
-        ("HUD 自定义","sliders"), ("插件扩展","blocks"), ("日志","logbook"), ("关于","info")
+        ("总览","grid"), ("练习数据","chart"), ("分析","trend"),
+        ("HUD 自定义","sliders"), ("插件扩展","blocks"), ("日志","logbook"), ("设置","gear"), ("关于","info")
     ];
     private readonly FrameworkElement[] views = new FrameworkElement[Pages.Length];
     private int selected;
@@ -38,12 +37,12 @@ public partial class MainWindow : Window
         }
         Modes.Changed+=ShowMode;
         ShowMode();
-        views[6]=new EnvironmentLog(receiver);
+        views[5]=new EnvironmentLog(receiver);
         var home = new Overview();
         var details = new Overview(true);
-        views[1] = new WeaponLimits(receiver, System.IO.Path.Combine(dataDir, "weapons-v1.json"));
-        views[2] = details;
-        home.Navigate += id => { SelectPage(2); details.Open(id); };
+        views[6] = new WeaponLimits(receiver, System.IO.Path.Combine(dataDir, "weapons-v1.json"));
+        views[1] = details;
+        home.Navigate += id => { SelectPage(1); details.Open(id); };
         views[0] = home;
         for (int i = 0; i < Pages.Length; i++)
         {
@@ -69,11 +68,12 @@ public partial class MainWindow : Window
     private Button CreateLink(int index)
     {
         var (label, icon) = Pages[index];
-        var content = new DockPanel();
+        var content = new StackPanel { Orientation = Orientation.Horizontal };
         content.Children.Add(new Control { Template = (ControlTemplate)FindResource("Icon." + icon),
             Focusable = false, Width = 18, Height = 18, Margin = new Thickness(0,0,8,0) });
         content.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
-        var button = new Button { Content = content, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var button = new Button { Content = content, ToolTip = label, Height = 42,
+            Margin = new Thickness(0, index is 1 or 3 or 5 ? 14 : 2, 0, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch };
         AutomationProperties.SetName(button, label);
 button.Style = (Style)FindResource("TabLink");
         button.Click += (_,_) => SelectPage(index);
@@ -90,23 +90,36 @@ button.Style = (Style)FindResource("TabLink");
         {
             var tab = (Button)Tabs.Children[i];
             bool active = i == index;
-            tab.IsTabStop = active;
             tab.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
-            tab.BorderThickness = new Thickness(0,0,0,active ? 2 : 0);
-            tab.Padding = new Thickness(0,active ? 2 : 0,0,0);
+            tab.BorderThickness = new Thickness(active ? 3 : 0,0,0,0);
+            tab.Padding = new Thickness(active ? 13 : 16,0,0,0);
             tab.SetResourceReference(BorderBrushProperty, "Ink");
+            tab.SetResourceReference(BackgroundProperty, active ? "Hover" : "Chrome");
             if (active) tab.SetResourceReference(ForegroundProperty,"Ink");
             else tab.ClearValue(ForegroundProperty);
         }
-        var first = (DockPanel)((Button)Tabs.Children[0]).Content;
+        var first = (StackPanel)((Button)Tabs.Children[0]).Content;
         ((Control)first.Children[0]).Template = (ControlTemplate)FindResource(index == 0 ? "Icon.selected" : "Icon.grid");
-        if (focus)
-        {
-            var target = (Button)Tabs.Children[index];
-            target.Visibility = Visibility.Visible;
-            target.Focus();
-        }
-        Dispatcher.InvokeAsync(MeasureRail, System.Windows.Threading.DispatcherPriority.Loaded);
+        if (focus) Tabs.Children[index].Focus();
+    }
+
+    private bool folded;
+    private void ToggleNavigation(object sender, RoutedEventArgs e)
+    {
+        folded = !folded;
+        ArrangeNavigation();
+    }
+
+    private void ArrangeNavigation()
+    {
+        bool compact = ActualWidth < 960;
+        bool icons = compact || folded;
+        Navigation.Width = icons ? 54 : 174;
+        Fold.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        Fold.ToolTip = folded ? "展开导航" : "折叠导航";
+        AutomationProperties.SetName(Fold, (string)Fold.ToolTip);
+        foreach (Button tab in Tabs.Children)
+            ((StackPanel)tab.Content).Children[1].Visibility = icons ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ResizePanel(object sender, SizeChangedEventArgs e)
@@ -116,7 +129,7 @@ button.Style = (Style)FindResource("TabLink");
         double inset = small ? 12 : width <= 760 ? 16 : width <= 1110 ? 20 : 24;
         Brand.Margin = new Thickness(inset,0,0,0);
         Footer.Margin = new Thickness(inset,0,inset,0);
-        Print.Margin = new Thickness(0,0,inset,0);
+        Print.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
         Bars.Width = width <= 1060 ? 80 : width <= 1110 ? 100 : 132;
         ProductName.Visibility = Rule.Visibility = small ? Visibility.Collapsed : Visibility.Visible;
         Logo.Width = small ? 63 : 84;
@@ -124,78 +137,7 @@ button.Style = (Style)FindResource("TabLink");
         Rule.Margin = new Thickness(small ? 8 : 14,0,small ? 8 : 14,0);
         TextElement.SetFontSize(Brand, small ? 12 : 14);
         foreach (var b in Controls.Children.OfType<Button>()) b.Width = small ? 34 : 46;
-        Navigation.Height = small ? 45 : 50;
-        double gap = small ? 20 : width <= 1060 ? 21 : width <= 1180 ? 24 : 34;
-        foreach (Button tab in Tabs.Children)
-        {
-            tab.Margin = new Thickness(tab == Tabs.Children[0] ? 0 : gap,0,0,0);
-            tab.FontSize = small ? 13 : 14;
-        }
-        Dispatcher.InvokeAsync(MeasureRail, System.Windows.Threading.DispatcherPriority.Loaded);
-    }
-
-    private void MeasureRail()
-    {
-        double pad = Brand.Margin.Left;
-        double width = Navigation.ActualWidth - 2 * pad;
-        bool paging = Tabs.ActualWidth > width;
-        Print.Visibility = ActualWidth > 990 && Tabs.ActualWidth + Bars.Width + 93 <= width
-            ? Visibility.Visible : Visibility.Collapsed;
-        Rail.Margin = new Thickness(paging ? 34 : pad,0,paging ? 34 : pad,0);
-        Rail.UpdateLayout();
-        var current = (Button)Tabs.Children[selected];
-        double start = LeftEdge(current);
-        if (start < Rail.HorizontalOffset)
-            Rail.ScrollToHorizontalOffset(start);
-        else if (start + current.ActualWidth > Rail.HorizontalOffset + Rail.ViewportWidth)
-            Rail.ScrollToHorizontalOffset(start + current.ActualWidth - Rail.ViewportWidth);
-        else UpdateArrows();
-    }
-
-    private double LeftEdge(Button tab) => tab.TranslatePoint(new Point(), Tabs).X;
-
-    private void UpdateArrows()
-    {
-        double left = Rail.HorizontalOffset, right = left + Rail.ViewportWidth;
-        Prev.Visibility = left >= 1 ? Visibility.Visible : Visibility.Collapsed;
-        Next.Visibility = Rail.ScrollableWidth - left >= 1 ? Visibility.Visible : Visibility.Collapsed;
-        // Hidden 保留布局宽度，翻页时不会露出半个标签。
-        foreach (Button tab in Tabs.Children)
-        {
-            double x = LeftEdge(tab);
-            tab.Visibility = x >= left - 1 && x + tab.ActualWidth <= right + 1
-                ? Visibility.Visible : Visibility.Hidden;
-        }
-    }
-
-    private void Scrolled(object sender, ScrollChangedEventArgs e) => UpdateArrows();
-    private void PageRail(object sender, RoutedEventArgs e) => PageTabs(sender == Next);
-    private void ScrollRail(object sender, MouseWheelEventArgs e)
-    {
-        PageTabs(e.Delta < 0);
-        e.Handled = true;
-    }
-
-    private void PageTabs(bool forward)
-    {
-        double left = Rail.HorizontalOffset, right = left + Rail.ViewportWidth;
-        var tabs = Tabs.Children.Cast<Button>();
-        var edge = forward ? tabs.FirstOrDefault(t => LeftEdge(t) + t.ActualWidth > right + 1)
-                           : tabs.LastOrDefault(t => LeftEdge(t) < left - 1);
-        if (edge == null) return;
-        Rail.ScrollToHorizontalOffset(forward ? LeftEdge(edge)
-            : LeftEdge(edge) + edge.ActualWidth - Rail.ViewportWidth);
-    }
-
-    private static int Move(int position, Key key, Key previous, Key next) =>
-        key == previous ? (position+Pages.Length-1)%Pages.Length :
-        key == next ? (position+1)%Pages.Length :
-        key == Key.Home ? 0 : key == Key.End ? Pages.Length-1 : -1;
-
-    private void TabKeys(object sender, KeyEventArgs e)
-    {
-        int index = Move(selected,e.Key,Key.Left,Key.Right);
-        if (index >= 0) { e.Handled = true; SelectPage(index); }
+        ArrangeNavigation();
     }
 
     private void ToggleTheme(object sender, RoutedEventArgs e)

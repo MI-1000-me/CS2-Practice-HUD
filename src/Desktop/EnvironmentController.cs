@@ -42,6 +42,10 @@ internal sealed class EnvironmentController
         GameMode.Practice=>"本地练习", GameMode.Online=>"联机配置",
         GameMode.Conflict=>"配置冲突", _=>"未知环境"
     };
+    internal static string StatusName(ModeView view) =>
+        view.Current.Mode==GameMode.Online && (!view.MatchesOnline || view.Current.Steam.Blocked!=null ||
+            view.Current.Steam.MultipleInstalls) ? "联机待核对" : Name(view.Current.Mode);
+
     internal void Log(string entry)
     {
         var line=$"{DateTime.Now:MM-dd HH:mm:ss}    {entry}";
@@ -69,7 +73,7 @@ internal sealed class EnvironmentController
         View=next;
         diagnostics?.Info("Environment", $"Detected mode={View.Current.Mode} blocked={View.Current.Blocked != null}",
             View.Current.Blocked != null ? "WARN" : "INFO");
-        Log($"{Name(View.Current.Mode)}  {View.Current.Blocked ?? View.Notice ?? "检测完成"}");
+        Log($"{StatusName(View)}  {View.Current.Blocked ?? View.CheckMessage ?? View.Notice ?? "检测完成"}");
         Changed?.Invoke();
     }
 
@@ -83,13 +87,21 @@ internal sealed class EnvironmentController
         Inspect();
     }
 
+    public void ConfirmOnline(ModeView before)
+    {
+        if(isolated) return;
+        View=service.ConfirmOnline(before);
+        Log(View.MatchesOnline ? "已记录用户确认的联机配置指纹。" : "环境变化，联机配置需重新核对。");
+        Changed?.Invoke();
+    }
+
     public void Change(ModeView before,GameMode target)
     {
         if(isolated) return;
         View=service.Switch(before,target);
         diagnostics?.Info("Environment", $"Switched mode={target}");
-        Log($"已切换到{Name(target)}。"+(target==GameMode.Online ?
-            "已暂停共享插件入口。" : "共享插件可能随 Metamod 加载。")+
+        Log($"{StatusName(View)}。"+(target==GameMode.Online ?
+            View.CheckMessage : "共享插件可能随 Metamod 加载。")+
             (View.Current.Bots ? "已恢复人机资源入口。" : ""));
         Changed?.Invoke();
     }
@@ -97,6 +109,7 @@ internal sealed class EnvironmentController
     public void Start(ModeView before)
     {
         if(isolated) return;
+        if(GameLauncher.Denied(before) is string reason) throw new InvalidOperationException(reason);
         var launcher=new GameLauncher(service);
         if(before.Current.Mode==GameMode.Online)
         {

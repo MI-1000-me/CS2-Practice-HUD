@@ -5,7 +5,7 @@ namespace PracticeHud.GameEnvironment;
 public enum GameMode { Unknown, Online, Practice, Conflict }
 public sealed record GameSnapshot(SteamState Steam, GameMode Mode=GameMode.Unknown,
     bool Running=false, bool MetaInstalled=false, bool SharpInstalled=false, bool HudInstalled=false,
-    bool Bots=false, bool BotResource=false, string Fingerprint="", string? Error=null)
+    bool Bots=false, bool BotResource=false, string Fingerprint="", string? Error=null, string ModesHash="")
 {
     public string? Blocked => Error ?? Steam.Blocked ?? (Running ? "请先退出 CS2。" : null);
     public bool CanPractice => MetaInstalled && SharpInstalled && HudInstalled;
@@ -30,6 +30,25 @@ public sealed class EnvironmentDetector
             if ((File.GetAttributes(p)&FileAttributes.ReparsePoint)!=0)
                 throw new InvalidDataException("游戏路径包含符号链接或目录联接。");
     }
+    // Only compare the game-mode configs. Never modify or persist their contents.
+    private static string HashModes(string cs)
+    {
+        string directory=Path.Combine(cs,"cfg");
+        if (!Directory.Exists(directory)) return "";
+        CheckPath(directory);
+        using var digest=IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var paths=Directory.GetFiles(directory,"gamemode_*.cfg");
+        if(paths.Length==0) return "";
+        foreach(var path in paths.Order(StringComparer.OrdinalIgnoreCase))
+        {
+            CheckPath(path);
+            digest.AppendData(System.Text.Encoding.UTF8.GetBytes(Path.GetFileName(path).ToLowerInvariant()+"\0"));
+            using var stream=File.OpenRead(path);
+            digest.AppendData(SHA256.HashData(stream));
+        }
+        return Convert.ToHexString(digest.GetHashAndReset());
+    }
+
     public GameSnapshot Inspect(string? manual=null)
     {
         var steam=locate(manual);
@@ -50,7 +69,7 @@ public sealed class EnvironmentDetector
             bool hud=Has("addons/counterstrikesharp/plugins/PracticeHud.ServerPlugin/PracticeHud.ServerPlugin.dll");
             var mode=editor.HasMeta ? GameMode.Practice : editor.HasBot ? GameMode.Conflict : GameMode.Online;
             return new(steam,mode,running("cs2"),meta,sharp,hud,editor.HasBot,Has("overrides/botprofile.vpk"),
-                Hash(bytes),running("Panel") ? "请先关闭正在运行的 Panel 面板。" : null);
+                Hash(bytes),running("Panel") ? "请先关闭正在运行的 Panel 面板。" : null,HashModes(cs));
         }
         catch(Exception e) when (Expected(e))
         { return new(steam,Error:e is InvalidDataException ? e.Message : "无法读取游戏文件或进程状态。"); }

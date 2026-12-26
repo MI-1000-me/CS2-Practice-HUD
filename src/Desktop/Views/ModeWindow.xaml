@@ -1,6 +1,6 @@
 <Window x:ClassModifier="internal" x:Class="PracticeHud.Desktop.Views.ModeWindow"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="游戏环境" Width="542" Height="542" MinWidth="420" MinHeight="360" ShowInTaskbar="False"
+ Title="游戏环境" Width="560" Height="628" MinWidth="420" MinHeight="360" ShowInTaskbar="False"
  WindowStartupLocation="CenterOwner" Background="{DynamicResource Paper}" Foreground="{DynamicResource Ink}"
  FontFamily="Microsoft YaHei UI" FontSize="14" WindowStyle="None" ResizeMode="CanResize">
  <WindowChrome.WindowChrome><WindowChrome CaptionHeight="48" ResizeBorderThickness="5" CornerRadius="0" GlassFrameThickness="0"/></WindowChrome.WindowChrome>
@@ -24,6 +24,8 @@
     <TextBlock Text="游戏环境" Margin="22,0" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
    </DockPanel>
    <DockPanel Margin="22,12,22,18" DockPanel.Dock="Bottom">
+    <Button x:Name="ConfirmBaseline" DockPanel.Dock="Right" Style="{StaticResource ModeAction}" Click="Remember"
+            Content="已在 Steam 验证，记录联机基准" Visibility="Collapsed"/>
     <Button x:Name="Launch" DockPanel.Dock="Right" Style="{StaticResource StartAction}" Click="Start" Content="启动 CS2"/>
     <Button x:Name="Refresh" Style="{StaticResource Action}" HorizontalAlignment="Left" Click="Reload" Content="重新检测"/>
    </DockPanel>
@@ -47,8 +49,11 @@
      </Border>
      <UniformGrid Columns="2">
       <Button x:Name="Practice" Margin="0,0,5,0" Style="{StaticResource ModeAction}" Click="Switch" Content="本地练习"/>
-      <Button x:Name="Online" Margin="5,0,0,0" Style="{StaticResource ModeAction}" Click="Switch" Content="正常联机"/>
+      <Button x:Name="Online" Margin="5,0,0,0" Style="{StaticResource ModeAction}" Click="Switch" Content="联机配置"/>
      </UniformGrid>
+     <StackPanel x:Name="Verification" Margin="0,12,0,0" Visibility="Collapsed">
+      <TextBlock x:Name="CheckStatus" FontWeight="SemiBold" TextWrapping="Wrap"/>
+     </StackPanel>
      <TextBlock x:Name="Impact" Style="{StaticResource Sub}" Margin="0,12,0,0"/>
      <TextBlock x:Name="Notice" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="13"/>
     </StackPanel>

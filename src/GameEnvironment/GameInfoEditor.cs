@@ -103,6 +103,23 @@ internal sealed class GameInfoEditor
         if (anchor==0 || !seen.Contains("game core")) throw new InvalidDataException("缺少 CS2 默认搜索路径。");
     }
 
+    // Older panels left empty lines after both shared entries. Only remove them if
+    // the result exactly reproduces the user's confirmed file for this installation.
+    internal byte[]? RestoreSpacing(string fingerprint)
+    {
+        if (HasMeta || HasBot) return null;
+        int start=anchor;
+        for (int count=0;count<2 && start>0;count++)
+        {
+            if (text[--start]!='\n') break;
+            if (start>0 && text[start-1]=='\r') start--;
+            if (start>0 && text[start-1]!='\n') break;
+            var candidate=encoding.GetBytes(text.Remove(start,anchor-start));
+            if (EnvironmentDetector.Hash(candidate)==fingerprint) return candidate;
+        }
+        return null;
+    }
+
     internal byte[] Render(bool practice,bool bots)
     {
         var result=new StringBuilder(text);

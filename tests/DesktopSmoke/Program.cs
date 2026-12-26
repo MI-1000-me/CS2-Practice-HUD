@@ -135,10 +135,26 @@ class Test
                 Click(Element<Button>("Theme"));
                 var smallMode=new ModeWindow(panel.Modes){Owner=panel,Width=430,Height=460};
                 smallMode.Show();
-                smallMode.Draw(fixture with {Current=fixture.Current with {Mode=GameMode.Online,Bots=false}});
+                var onlineView=fixture with {Current=fixture.Current with {Mode=GameMode.Online,Bots=false,
+                    Fingerprint=new string('A',64), ModesHash=new string('B',64), Steam=fixture.Current.Steam with {BuildId="123"}}};
+                smallMode.Draw(onlineView);
+                Check(!smallMode.Launch.IsEnabled && smallMode.ConfirmBaseline.Visibility==Visibility.Visible &&
+                    smallMode.Mode.Text=="联机待核对","unconfirmed online files have separate status");
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Capture("environment-unconfirmed-test",smallMode);
+                var confirm=smallMode.ConfirmBaseline;
+                Check(confirm.IsVisible && confirm.TranslatePoint(new Point(),smallMode).Y+confirm.ActualHeight<=smallMode.ActualHeight &&
+                    confirm.ActualWidth>=confirm.DesiredSize.Width && !smallMode.Launch.IsVisible,"compact verification action remains visible");
+                smallMode.Draw(onlineView with {Baseline=new OnlineBaseline("123",new string('A',64),new string('B',64))});
                 await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                 Check(smallMode.Practice.IsEnabled && !smallMode.Online.IsEnabled && smallMode.Launch.IsEnabled,"compact online actions");
                 Capture("environment-light-test",smallMode);
+                var ready=onlineView with {Baseline=new OnlineBaseline("123",new string('A',64),new string('B',64))};
+                smallMode.Draw(ready with {Current=ready.Current with {Steam=ready.Current.Steam with { Blocked="常驻启动项冲突" }}});
+                Check(!smallMode.Launch.IsEnabled && smallMode.Mode.Text=="联机待核对","matching files do not mask conflicting launch options");
+                smallMode.Draw(onlineView with { Current=onlineView.Current with {Running=true} });
+                Check(!smallMode.Launch.IsEnabled && smallMode.ConfirmBaseline.Visibility==Visibility.Collapsed,
+                    "cannot confirm new baseline with game running");
                 smallMode.Close();
                 Click((Button)tabs.Children[5]);
                 Check(ws.Content is EnvironmentLog && panel.Modes.Entries.Count>0,"environment log connected");

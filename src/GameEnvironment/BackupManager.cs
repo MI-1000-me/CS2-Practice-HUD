@@ -3,7 +3,9 @@ using System.Text.Json;
 
 namespace PracticeHud.GameEnvironment;
 
-internal sealed record SavedMode(GameMode Mode, bool Bots, string Fingerprint);
+public sealed record OnlineBaseline(string BuildId, string GameInfo, string ModesHash);
+internal sealed record SavedMode(GameMode Mode, bool Bots, string Fingerprint,
+    OnlineBaseline? Online=null, string? BeforePractice=null);
 
 internal sealed class BackupManager
 {
@@ -18,13 +20,17 @@ internal sealed class BackupManager
 
     internal SavedMode? Read()
     {
-        if (!File.Exists(state)) return null;
         try
         {
             var saved=JsonSerializer.Deserialize<SavedMode>(File.ReadAllBytes(state));
+            if (saved?.Online is { } b && (string.IsNullOrWhiteSpace(b.BuildId) ||
+                b.GameInfo?.Length!=64 || b.ModesHash?.Length!=64))
+                throw new InvalidDataException("联机基准记录损坏。");
             return saved is {Mode:GameMode.Online or GameMode.Practice, Fingerprint.Length:64}
                 ? saved : throw new InvalidDataException("模式记录损坏，请检查应用数据。");
         }
+        catch(FileNotFoundException) { return null; }
+        catch(DirectoryNotFoundException) { return null; }
         catch(JsonException) { throw new InvalidDataException("模式记录损坏，请检查应用数据。"); }
     }
 
@@ -43,12 +49,18 @@ internal sealed class BackupManager
         file.Flush(true);
     }
 
-    internal void Commit(string pending,SavedMode value)
+    internal void Save(SavedMode value)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(state)!);
         var temp=state+"."+Guid.NewGuid().ToString("N")+".tmp";
         WriteNew(temp,JsonSerializer.SerializeToUtf8Bytes(value));
-        File.Move(temp,state,true);
+        try { File.Move(temp,state,true); }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+
+    internal void Commit(string pending,SavedMode value)
+    {
+        Save(value);
         // The switch is committed. Retention failures must never trigger a game rollback.
         try
         {

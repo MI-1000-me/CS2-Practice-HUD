@@ -31,7 +31,7 @@ public partial class MainWindow : Window
         Modes=new(dataDir,isolated,receiver.Log);
         void ShowMode()
         {
-            string current = EnvironmentController.Name(Modes.View.Current.Mode);
+            string current = EnvironmentController.StatusName(Modes.View);
             EnvironmentButton.Content = $"训练 / 联机   ·   {current}   ▾";
             AutomationProperties.SetName(EnvironmentButton, $"切换训练或联机模式，当前{current}");
         }

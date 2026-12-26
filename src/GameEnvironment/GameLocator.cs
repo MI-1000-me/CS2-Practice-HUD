@@ -4,7 +4,12 @@ using System.Text.RegularExpressions;
 
 namespace PracticeHud.GameEnvironment;
 
-public sealed record SteamState(string? Root, string? SteamExe, string? Blocked, bool ThirdParty=false);
+public sealed record SteamState(string? Root, string? SteamExe, string? Blocked, bool ThirdParty=false,
+    string? BuildId=null, bool MultipleInstalls=false)
+{
+    // Compared only in memory. Don't log the account or launch arguments.
+    internal string? SessionHash { get; init; }
+}
 
 public static class GameLocator
 {
@@ -24,7 +29,7 @@ public static class GameLocator
                 .Require("libraryfolders");
             var paths=folders.Block.Where(x=>x.Children!=null).Select(x=>x.Find("path")?.Value)
                 .OfType<string>().Append(home).Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase);
-            var games=new List<(string Root,bool Ready)>();
+            var games=new List<(string Root,bool Ready,string? Build)>();
             foreach(var path in paths)
             {
                 var apps=Path.Combine(path,"steamapps");
@@ -35,8 +40,10 @@ public static class GameLocator
                 if (app.Require("appid").Value!="730" || dir.Length==0 || Path.GetFileName(dir)!=dir || dir is "." or "..")
                     continue;
                 games.Add((Path.GetFullPath(Path.Combine(apps,"common",dir)),
-                    app.Require("StateFlags").Value=="4" && !Directory.Exists(Path.Combine(apps,"downloading","730"))));
+                    app.Require("StateFlags").Value=="4" && !Directory.Exists(Path.Combine(apps,"downloading","730")), app.Find("buildid")?.Value));
             }
+            // -applaunch selects the game by AppID, not by our manually chosen folder.
+            bool multiple=games.Count>1;
             if (manual!=null)
             {
                 root=Path.TrimEndingDirectorySeparator(Path.GetFullPath(manual));
@@ -50,13 +57,16 @@ public static class GameLocator
             using var user=steam!.OpenSubKey("ActiveProcess");
             if (user?.GetValue("ActiveUser") is not int id || id==0) return new(root,exe,"请先登录 Steam。");
             string file=Path.Combine(home,"userdata",unchecked((uint)id).ToString(),"config","localconfig.vdf");
-            return CheckOptions(root,exe,File.ReadAllText(file));
+            return CheckOptions(root,exe,File.ReadAllText(file),id) with
+            {
+                BuildId=games[0].Build, MultipleInstalls=multiple
+            };
         }
         catch(Exception ex) when (EnvironmentDetector.Expected(ex))
         { return new(root,exe,"无法核实 Steam 安装或启动选项。"); }
     }
 
-    internal static SteamState CheckOptions(string root,string exe,string text)
+    internal static SteamState CheckOptions(string root,string exe,string text,int account=0)
     {
         var app=KeyValues.Parse(text).Require("UserLocalConfigStore").Require("Software")
             .Require("Valve").Require("Steam").Require("apps").Find("730");
@@ -65,7 +75,10 @@ public static class GameLocator
         if (options?.Children!=null || args.Contains('%') ||
             Regex.IsMatch(args,@"(?i)(^|\s)[+-](insecure|secure|game|addon|dedicated|tools|exec|connect|plugin_load|dev|vconsole)(?=$|\s|=)"))
             return new(root,exe,"Steam 常驻启动项有冲突，请检查 CS2 启动选项。");
-        return new(root,exe,null,args.Contains("-allow_third_party_software",StringComparison.OrdinalIgnoreCase));
+        return new(root,exe,null,args.Contains("-allow_third_party_software",StringComparison.OrdinalIgnoreCase))
+        {
+            SessionHash=EnvironmentDetector.Hash(System.Text.Encoding.UTF8.GetBytes($"{account}\0{options?.Value}"))
+        };
     }
 
     internal static bool Running(string name)

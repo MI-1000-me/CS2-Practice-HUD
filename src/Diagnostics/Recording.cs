@@ -25,20 +25,60 @@ internal static class FireMessage
         @"(?m)^[ \t]*(\w+)[ \t]*:[ \t]*([^\s{}]+)", RegexOptions.CultureInvariant);
     private static readonly Regex Extra = new(@"(?m)^[ \t]*extra\s*\{",RegexOptions.CultureInvariant);
 
-    public static Sample? Parse(string text, uint localPawn, int tick, long ms)
+    internal enum Identity { Pawn, Controller, Missing, Invalid, Conflict, PawnIndexOnly, ControllerIndexOnly, Other, Oversize }
+
+    // CS2 SDK public/entityhandle.h: CEHandleNetworkableInt carries 14 index + 10 serial bits.
+    // v0.1.1 compared local Raw directly. Odd serials even changed the apparent 15-bit index.
+    private const uint NetworkIndexMask = 0x3fff;
+    private static uint? NetworkHandle(uint raw)
     {
+        uint index = raw & 0x7fff; // CounterStrikeSharp Utilities.MaxEntityBits = 15
+        if (index == 0 || index > NetworkIndexMask) return null;
+        return index | (((raw >> 15) & 0x3ff) << 14);
+    }
+
+    public static Sample? Parse(string text, uint localPawn, int tick, long ms) =>
+        Parse(text, localPawn, tick, ms, null, null, out _);
+
+    public static Sample? Parse(string text, uint localPawn, int tick, long ms,
+        uint? controller, uint? typedPlayer, out Identity identity)
+    {
+        identity = Identity.Oversize;
         if (text.Length > 16384) return null;
         var values = new Dictionary<string,string>();
-        foreach (Match m in Fields.Matches(text)) values[m.Groups[1].Value]=m.Groups[2].Value;
-        if (!uint.TryParse(values.GetValueOrDefault("player"),NumberStyles.None,
-            CultureInfo.InvariantCulture,out var pawn) || pawn!=localPawn) return null;
+        foreach (Match m in Fields.Matches(text))
+        {
+            string key=m.Groups[1].Value;
+            if (key=="player" && values.ContainsKey(key)) { identity=Identity.Conflict; return null; }
+            values[key]=m.Groups[2].Value;
+        }
+        uint? shooter=typedPlayer;
+        if (values.TryGetValue("player",out var token))
+        {
+            if (!uint.TryParse(token,NumberStyles.None,CultureInfo.InvariantCulture,out var parsed))
+            { identity=Identity.Invalid; return null; }
+            if (shooter.HasValue && shooter!=parsed) { identity=Identity.Conflict; return null; }
+            shooter=parsed;
+        }
+        if (shooter is not uint id) { identity=Identity.Missing; return null; }
+        if (id >= 0xffffff || (id & NetworkIndexMask)==0 || NetworkHandle(localPawn) is not uint netPawn)
+        { identity=Identity.Invalid; return null; }
+        uint? netController = controller is uint raw ? NetworkHandle(raw) : null;
+        if (id==netPawn) identity=Identity.Pawn;
+        else if (id==netController) identity=Identity.Controller;
+        else
+        {
+            identity=((id^netPawn)&NetworkIndexMask)==0 ? Identity.PawnIndexOnly :
+                netController is uint c && ((id^c)&NetworkIndexMask)==0 ? Identity.ControllerIndexOnly : Identity.Other;
+            return null;
+        }
         float? F(string key) => float.TryParse(values.GetValueOrDefault(key),NumberStyles.Float,
             CultureInfo.InvariantCulture,out var n) && float.IsFinite(n) ? n : null;
         int? I(string key) => int.TryParse(values.GetValueOrDefault(key),NumberStyles.Integer,
             CultureInfo.InvariantCulture,out var n) ? n : null;
         bool? B(string key) => bool.TryParse(values.GetValueOrDefault(key),out var b) ? b : null;
         bool extra=Extra.IsMatch(text);
-        return new(Source.Message,tick,pawn,ms,Mode:I("mode"),Scoped:B("player_scoped"),
+        return new(Source.Message,tick,localPawn,ms,Mode:I("mode"),Scoped:B("player_scoped"),
             Total:F("inaccuracy"),Spread:F("spread"),Move:extra?F("inaccuracy_move"):null,
             Air:extra?F("inaccuracy_air"):null,AttackTick:extra?I("attack_tick_count"):null,
             Fraction:extra?F("attack_tick_frac"):null,MessageTick:I("tick"),Recoil:F("recoil_index"),
@@ -55,8 +95,16 @@ internal sealed class Recording
     public int Damage {get;private set;}
     public int WithMove {get;private set;}
     public int Errors {get;set;}
-    public int Unidentified {get;set;}
-    public string Summary => $"fire={Fires} msg={Messages} msg_move={WithMove} damage={Damage} unidentified={Unidentified} errors={Errors}";
+    private readonly Dictionary<FireMessage.Identity,int> identities=new();
+    public int Unidentified {get;private set;}
+    public int ReadFailures {get;set;}
+    public void ObserveIdentity(FireMessage.Identity identity)
+    {
+        identities[identity]=identities.GetValueOrDefault(identity)+1;
+        if(identity is not (FireMessage.Identity.Pawn or FireMessage.Identity.Controller)) Unidentified++;
+    }
+    public string Summary => $"fire={Fires} msg={Messages} msg_move={WithMove} damage={Damage} unidentified={Unidentified} errors={Errors} read_fail={ReadFailures} " +
+        string.Join(" ",identities.Select(p=>$"id_{p.Key}={p.Value}"));
 
     public bool Add(Sample s)
     {

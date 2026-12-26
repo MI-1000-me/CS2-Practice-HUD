@@ -11,7 +11,7 @@ namespace PracticeHud.Diagnostics;
 public sealed class AccuracyProbe : BasePlugin
 {
     public override string ModuleName => "Practice HUD Diagnostics";
-    public override string ModuleVersion => "0.1.0";
+    public override string ModuleVersion => "0.1.2";
     private readonly CaptureSession session=new(Folder);
     private Recording? recording => session.Current;
     private bool ending => session.Ending;
@@ -163,9 +163,13 @@ public sealed class AccuracyProbe : BasePlugin
     });
 
     private HookResult Message(UserMessage msg) => Capture((player,pawn)=>{
-        var text=msg.DebugString;
-        var sample=FireMessage.Parse(text,pawn.EntityHandle.Raw,tick,Environment.TickCount64);
-        if(sample==null) recording!.Unidentified++;
+        var active=recording!;
+        uint? shooter=null;
+        try { if(msg.HasField("player")) shooter=msg.ReadUInt("player"); }
+        catch(Exception) { active.ReadFailures++; } // Keep the text fallback for unsupported API versions.
+        var sample=FireMessage.Parse(msg.DebugString,pawn.EntityHandle.Raw,tick,Environment.TickCount64,
+            player.EntityHandle.Raw,shooter,out var identity);
+        active.ObserveIdentity(identity);
         return sample;
     });
 

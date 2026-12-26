@@ -36,7 +36,15 @@ extra {
   inaccuracy_air: 1.23e-05
 }
 """;
-const uint pawn=6390016;
+// Fixed vectors for both v0.1.1 failure modes. The saved summaries contain no original handles.
+const uint wirePawn=6390016; // index 256, serial 390
+const uint pawn=12779776;
+Check(FireMessage.Parse(raw,pawn,99,1000)?.Pawn==pawn,"even serial: formerly index-only");
+Check(FireMessage.Parse(raw.Replace("6390016","6406400"),12812544,99,1000)?.Pawn==12812544,"odd serial: formerly other");
+Check(FireMessage.Parse(raw,pawn+(1024u<<15),99,1000)?.Pawn==pawn+(1024u<<15),"high serial bits omitted on wire, retained for correlation");
+Check(FireMessage.Parse(raw,pawn+16384,99,1000)==null,"server-only index never aliases a player");
+Check(FireMessage.Parse(raw,wirePawn,99,1000)==null,"raw coincidence cannot bypass network serial");
+Check(FireMessage.Parse(raw.Replace("6390016","23167232"),pawn,99,1000)==null,"overwide wire handle rejected");
 var msg=FireMessage.Parse(raw,pawn,99,1000)!;
 Check(msg is {Move:0,Extra:true,AttackTick:97,Fraction:0.375f,MessageTick:98,Scoped:false,Spread:0.0015f},"explicit zero, nested and tick fields");
 Check(msg.Air==1.23e-5f,"exponential notation");
@@ -45,6 +53,22 @@ Check(FireMessage.Parse(raw.Split("extra")[0],pawn,99,1000) is {Extra:false,Move
 Check(FireMessage.Parse(raw.Replace("inaccuracy_move: 0",""),pawn,99,1000) is {Extra:true,Move:null},"missing move not zero");
 Check(FireMessage.Parse(raw.Replace("inaccuracy_move: 0","inaccuracy_move: nan"),pawn,99,1000)?.Move==null,"invalid float rejected");
 Check(FireMessage.Parse("no player",pawn,99,1000)==null,"missing identity");
+const uint controller=32769;
+var withoutId=raw.Replace("player: 6390016","");
+Sample? Identify(string text,uint? typed,out FireMessage.Identity kind) =>
+    FireMessage.Parse(text,pawn,99,1000,controller,typed,out kind);
+Check(Identify(withoutId,wirePawn,out var kind) is {Pawn:pawn} && kind==FireMessage.Identity.Pawn,"typed pawn when debug omits player");
+Check(Identify(withoutId,16385,out kind) is {Pawn:pawn} && kind==FireMessage.Identity.Controller,"local controller normalized to active pawn");
+Check(Identify(raw,controller,out kind)==null && kind==FireMessage.Identity.Conflict,"conflicting identities rejected");
+Check(Identify(withoutId,wirePawn+16384,out kind)==null && kind==FireMessage.Identity.PawnIndexOnly,"same index with different serial rejected");
+Check(Identify(withoutId,1,out kind)==null && kind==FireMessage.Identity.ControllerIndexOnly,"slot-like value cannot identify controller");
+Check(Identify(withoutId,0xffffff,out kind)==null && kind==FireMessage.Identity.Invalid,"invalid network handle");
+Check(Identify(withoutId,null,out kind)==null && kind==FireMessage.Identity.Missing,"missing identity distinguished");
+Check(Identify(raw+"\nplayer: 7",pawn,out kind)==null && kind==FireMessage.Identity.Conflict,"duplicate identity rejected");
+var audit=new Recording();
+audit.ObserveIdentity(FireMessage.Identity.Controller);
+audit.ObserveIdentity(FireMessage.Identity.Other);
+Check(audit.Summary.Contains("unidentified=1") && audit.Summary.Contains("id_Other=1"),"identity counts without raw identifiers");
 var shot=new Sample(Source.Fire,100,pawn,1010,"weapon_m4a1",0,225,3,4,50,true,1,true,false);
 Check(shot.Speed==5,"horizontal speed excludes Z");
 var damage=new Sample(Source.Damage,100,pawn,1011,Move:0,Total:0.0049f);

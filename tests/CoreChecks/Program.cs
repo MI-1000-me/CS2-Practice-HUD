@@ -7,6 +7,16 @@ static void Check(bool ok, string name)
     Console.WriteLine($"PASS {name}");
 }
 
+var accuracyGround = Path.Combine(AppContext.BaseDirectory, "accuracy-ground.csv");
+AccuracyGroundRegression.Validate(accuracyGround);
+Check(true, "337 ground accuracy rows, weapons, parameters, intervals and candidate formula");
+var mutationFailure = AccuracyGroundRegression.MutationFailure(accuracyGround);
+Check(mutationFailure.Contains("line=2", StringComparison.Ordinal) &&
+    mutationFailure.Contains("weapon=weapon_ak47", StringComparison.Ordinal) &&
+    mutationFailure.Contains("expected=0.001", StringComparison.Ordinal) &&
+    mutationFailure.Contains("actual=0", StringComparison.Ordinal),
+    "mutated measured delta is rejected with row, weapon, expected and actual");
+
 static MotionSample Sample(int tick, int ms) =>
     new(tick, TimeSpan.FromMilliseconds(ms), new(3, 4, -1), true);
 

@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Core/PracticeHud.Core.csproj"/>
     <Compile Include="../../src/Desktop/Views/BurstReview.cs" Link="BurstReview.cs"/>
+    <None Update="accuracy-ground.csv" CopyToOutputDirectory="PreserveNewest"/>
     <None Include="../../docs/ui-gallery/data/runs.json" Link="gallery.json" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
 </Project>

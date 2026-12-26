@@ -1,0 +1,68 @@
+<Window x:Class="PracticeHud.Setup.SetupWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="CS2 Practice HUD · 组件管理" Width="590" Height="465" MinWidth="490" MinHeight="410"
+ WindowStartupLocation="CenterScreen" Background="#111315" Foreground="#FAFAFA" FontFamily="Microsoft YaHei UI" FontSize="14">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#30353B"/>
+   <Setter Property="Padding" Value="15,8"/><Setter Property="Margin" Value="0,0,8,0"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border x:Name="Body" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Body" Property="Opacity" Value=".80"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Body" Property="Opacity" Value=".64"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value=".38"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="Card" TargetType="Border">
+   <Setter Property="Padding" Value="18,15"/><Setter Property="Margin" Value="0,0,0,12"/>
+   <Setter Property="CornerRadius" Value="10"/><Setter Property="Background" Value="#1D2024"/>
+  </Style>
+  <Style x:Key="Note" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="#BDC3C9"/><Setter Property="TextWrapping" Value="Wrap"/>
+   <Setter Property="Margin" Value="0,6,0,14"/><Setter Property="FontSize" Value="13"/>
+  </Style>
+ </Window.Resources>
+ <ScrollViewer VerticalScrollBarVisibility="Auto">
+  <StackPanel Margin="24,22">
+   <TextBlock Text="CS2 Practice HUD" FontSize="25" FontWeight="SemiBold" Margin="0,0,0,18"/>
+   <Border Style="{StaticResource Card}">
+    <StackPanel>
+     <DockPanel>
+      <TextBlock x:Name="State" DockPanel.Dock="Right" Foreground="#99E9C2" VerticalAlignment="Center"/>
+      <TextBlock Text="桌面控制面板" FontSize="17" FontWeight="SemiBold"/>
+     </DockPanel>
+     <TextBlock Style="{StaticResource Note}" Text="包含托盘、设置与练习复盘。仅为当前用户安装，无需启动游戏。"/>
+     <WrapPanel>
+      <Button x:Name="Install" Content="安装桌面端" Foreground="#0A291D" Background="#8BE8BF" Click="DesktopInstall"/>
+      <Button x:Name="Open" Content="打开面板" Click="OpenPanel"/>
+      <Button x:Name="Remove" Content="卸载" Click="DesktopRemove"/>
+     </WrapPanel>
+    </StackPanel>
+   </Border>
+   <Border Style="{StaticResource Card}">
+    <StackPanel>
+     <DockPanel>
+      <TextBlock x:Name="PluginVersion" DockPanel.Dock="Right" Foreground="#BDC3C9" VerticalAlignment="Center"/>
+      <TextBlock Text="本地练习插件" FontSize="17" FontWeight="SemiBold"/>
+     </DockPanel>
+     <TextBlock Style="{StaticResource Note}" Text="可选。需已有 Metamod 和 CounterStrikeSharp。请先切回联机配置并退出 CS2。安装不会启用训练入口。"/>
+     <WrapPanel>
+      <Button Content="安装或更新插件" Click="PluginInstall"/>
+      <Button Content="卸载插件" Click="PluginRemove"/>
+     </WrapPanel>
+    </StackPanel>
+   </Border>
+   <TextBlock x:Name="Status" Style="{StaticResource Note}" Text="升级或卸载前请从托盘退出。练习记录和个人设置会保留。"/>
+  </StackPanel>
+ </ScrollViewer>
+</Window>

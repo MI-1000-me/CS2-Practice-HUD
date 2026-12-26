@@ -4,6 +4,12 @@
 
 [改版前桌面界面图集 · 69 张截图与两场测试记录](docs/ui-gallery/README.md)
 
+## 安装与分层打包
+
+完整解压 Windows x64 用户包后运行 `Setup.exe`。默认安装桌面端，采集插件独立选择。仅复盘时可直接运行便携版。应用需要 .NET 9 Desktop Runtime x64。Game Bar 提供独立的未签名验证包，诊断工具仅供研发。
+
+[组件、构建命令与隔离测试](docs/packaging.md) · [打包脚本](packaging/Build.ps1)
+
 ## Windows 桌面应用
 
 安装 .NET 9 SDK 后，在仓库根目录运行以下命令。无需安装 CS2 或 Visual Studio。

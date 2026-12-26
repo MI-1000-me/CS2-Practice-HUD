@@ -1,0 +1,16 @@
+CS2 Practice HUD  ·  Windows x64
+
+请完整解压，双击 Setup.exe。需要 .NET 9 桌面运行时（x64）。
+默认「安装桌面端」只安装控制面板，可从开始菜单或「打开面板」启动。
+程序目录为 %LOCALAPPDATA%\Programs\CS2PracticeHUD\Desktop。
+也可以免安装运行 Desktop\PracticeHud.Desktop.exe。两种方式共享用户数据。
+
+本地练习插件可选。仅在获准的本地环境使用。
+先关闭训练入口、退出 CS2、第三方面板和 HUD，再单独选择「安装或更新插件」。
+需已安装相应版本的 CounterStrikeSharp 和 Metamod。不会修改游戏启动项或切换模式。
+返回联机前退出游戏并切回联机配置。联机基准需要由用户在 Steam 验证后确认。
+安装器仅管理本项目文件，卸载插件不会关闭共享加载入口，也不会移除其他 Mod。
+
+升级、修复和卸载请再次打开 Setup.exe。原有设置和练习记录会保留。
+备份位于 %LOCALAPPDATA%\CS2PracticeHud\installation。
+Xbox Game Bar 另作未签名测试包，不含在此安装中。

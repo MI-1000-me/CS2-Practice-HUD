@@ -1,5 +1,3 @@
-using System.IO.Pipes;
-using System.Text.Json;
 using Microsoft.Gaming.XboxGameBar;
 using PracticeHud.Core;
 using PracticeHud.Transport;
@@ -22,9 +20,9 @@ internal sealed class HudView : IDisposable
         Margin=new Thickness(12), VerticalAlignment=VerticalAlignment.Center };
     readonly DispatcherTimer timer=new() { Interval=TimeSpan.FromMilliseconds(16) };
     readonly CancellationTokenSource stop=new();
-    volatile HudFrame latest;
-    volatile bool connected;
-    volatile string hostHint = "正在连接桌面宿主…";
+    readonly WidgetConnection connection = new(@"LOCAL\" + WidgetWire.Leaf,
+        async () => await Windows.ApplicationModel.FullTrustProcessLauncher.LaunchFullTrustProcessForCurrentAppAsync("WidgetHost"),
+        App.TraceStage);
     HudFrame previous;
     public HudView(XboxGameBarWidget widget)
     {
@@ -61,51 +59,7 @@ internal sealed class HudView : IDisposable
         panel.Visibility=Visibility.Collapsed;
         timer.Tick+=Paint;
         timer.Start();
-        _=Task.Run(()=>Read(stop.Token));
-    }
-
-    async Task Read(CancellationToken ct)
-    {
-        string lastError=null;
-        // Only the first failed connection on a new widget activation may launch the host.
-        // A tray exit or a lost connection after that must never cause a relaunch loop.
-        bool firstAttempt=true;
-        long launchTime=0;
-        while(!ct.IsCancellationRequested) {
-            try {
-                using var pipe = new NamedPipeClientStream(".",@"LOCAL\" + WidgetWire.Leaf,PipeDirection.In,PipeOptions.Asynchronous);
-                await pipe.ConnectAsync(firstAttempt ? 300 : 800,ct);
-                firstAttempt=false;
-                launchTime=0;
-                hostHint="宿主已断开。关闭此小组件后重新打开即可启动。";
-                connected=true;
-                App.TraceStage("desktop connected");
-                lastError=null;
-                while (!ct.IsCancellationRequested)
-                    latest = await WidgetWire.Read(pipe, ct);
-            } catch(OperationCanceledException) {return;}
-              catch(TimeoutException) when(firstAttempt && !ct.IsCancellationRequested) {
-                  firstAttempt=false;
-                  hostHint="正在启动桌面宿主…";
-                  try {
-                      App.TraceStage("starting packaged desktop");
-                      await Windows.ApplicationModel.FullTrustProcessLauncher.LaunchFullTrustProcessForCurrentAppAsync("WidgetHost");
-                      launchTime=Environment.TickCount64;
-                  } catch(Exception error) {
-                      App.TraceStage("desktop launch failed",error);
-                      hostHint="自动启动失败。请从桌面手动启动控制面板。";
-                  }
-              }
-              catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or TimeoutException or JsonException or PlatformNotSupportedException) {
-                  if (firstAttempt || launchTime!=0 && Environment.TickCount64-launchTime>8000)
-                      hostHint="未能连接。请检查桌面宿主或重新打开小组件。";
-                  firstAttempt=false;
-                  if(lastError!=ex.Message) App.TraceStage("desktop unavailable",ex);
-                  lastError=ex.Message;
-              }
-            finally {connected=false; latest=null;}
-            try { await Task.Delay(450,ct); } catch(OperationCanceledException) { return; }
-        }
+        _=Task.Run(()=>connection.Run(stop.Token));
     }
 
     static Color Parse(string text,byte alpha) {
@@ -115,13 +69,13 @@ internal sealed class HudView : IDisposable
 
     void Paint(object sender,object args)
     {
-        var f=latest;
+        var f=connection.Latest;
         var editing=widget.GameBarDisplayMode!=XboxGameBarDisplayMode.PinnedOnly;
         if(editing || !widget.Pinned || !widget.ClickThroughEnabled || f?.Fresh(Environment.TickCount64) != true) {
             panel.Visibility=Visibility.Collapsed;
             previous=null;
             hint.Visibility=editing?Visibility.Visible:Visibility.Collapsed;
-            if(editing) hint.Text=!connected ? hostHint :
+            if(editing) hint.Text=!connection.Connected ? connection.Hint :
                 !widget.Pinned ? "请先固定小组件，再开启鼠标穿透。" :
                 !widget.ClickThroughEnabled ? "请在 Game Bar 顶栏开启鼠标穿透。" :
                 "宿主已连接 · 鼠标穿透已开启\n收起 Game Bar，返回本地练习后显示。";
@@ -155,5 +109,10 @@ internal sealed class HudView : IDisposable
         Update(speed,f.Speed,f.Speed != null); Update(rate,f.Rate,f.Rate != null);
     }
 
-    public void Dispose() {timer.Stop();stop.Cancel();}
+    public void Dispose()
+    {
+        timer.Stop();
+        timer.Tick-=Paint;
+        stop.Cancel();
+    }
 }

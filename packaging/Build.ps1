@@ -18,26 +18,37 @@ $Kit=(Resolve-Path -LiteralPath $Kit).Path
 $CS2ApiDir=(Resolve-Path -LiteralPath $CS2ApiDir).Path
 $api=[Reflection.AssemblyName]::GetAssemblyName("$CS2ApiDir\CounterStrikeSharp.API.dll").Version.ToString()
 if(!(Test-Path -LiteralPath "$Kit\Projection\Microsoft.Gaming.XboxGameBar.Private.cs")){throw 'Generate the WinRT projection first.'}
-$out=Join-Path $repo 'outputs\releases'
+. "$PSScriptRoot\Release.ps1"
+$live=Join-Path (Split-Path $repo) 'CS2 Practice HUD 发布版'
+$build=Join-Path $repo '.local\build'
+if($live -eq $repo){ throw 'The source folder cannot be the release folder.' }
+foreach($path in @((Split-Path $repo),$repo,"$repo\.local",$build)){
+    if(Test-Path -LiteralPath $path){ Assert-HudDirectory $path }
+}
+$last=if(Test-Path -LiteralPath $live){ Test-HudInventory $live }
+# Continue numbering when migrating an existing checkout to the new layout.
+if(!$last -and (Test-Path -LiteralPath "$repo\outputs\releases")){
+    $last=Get-ChildItem -Directory -LiteralPath "$repo\outputs\releases" |
+        Where-Object Name -Match '^\d+\.\d+\.\d+\.\d+$' |
+        ForEach-Object { [version]$_.Name } | Sort-Object -Descending | Select-Object -First 1
+}
 if(!$Version){
-    $day=Get-Date -Format 'yyyy.M.d'
-    $i=1
-    while((Test-Path -LiteralPath "$out\$day.$i") -or (Test-Path -LiteralPath "$repo\outputs\development\$day.$i")){ $i++ }
-    $Version=[version]"$day.$i"
+    $today=[version](Get-Date -Format 'yyyy.M.d.1')
+    $Version=if($last -and $last -ge $today){ [version]($last.ToString(3)+'.'+($last.Revision+1)) }else{ $today }
 }
 if($Version.Revision -lt 0 -or $Version.Major -lt 1 -or ($Version.ToString().Split('.') | Where-Object {[int]$_ -ge 65535})){
     throw 'Use a four-part Windows version with components below 65535.'
 }
-$release="$out\$Version"
-if(Test-Path -LiteralPath $release){throw "Release already exists: $release"}
-$stage=Join-Path $repo ("outputs\pack-"+[guid]::NewGuid().ToString('N'))
-$bundle="$stage\Bundle"
-$result="$stage\Release"
+if($last -and $Version -le $last){throw "Version must be higher than $last"}
+$stage=Join-Path $build ("pack-"+[guid]::NewGuid().ToString('N'))
+$next="$stage\next"
+$bundle="$next\组件"
+$result="$next\安装包"
 [void][IO.Directory]::CreateDirectory($result)
 [void][IO.Directory]::CreateDirectory($bundle)
 function Publish-HudProject([string]$sdk,[string]$project,[string]$number,[string]$destination,[string[]]$names,[string[]]$options=@()){
     $raw=Join-Path $stage ("publish-"+(Split-Path $project -Leaf))
-    $params=@('publish',(Join-Path $repo $project),'-c','Release','-o',$raw,'--self-contained','false',
+    $params=@('publish',(Join-Path $repo $project),'-c','Release','-o',$raw,'--artifacts-path',"$raw-artifacts",'--self-contained','false',
         "-p:Version=$number",'-p:UseSharedCompilation=false','-p:DebugType=None','-p:NuGetAudit=false',
         "-p:RestoreSources=$Kit",'-p:PlatformTarget=x64','-v:q')+$options
     & $sdk @params
@@ -72,7 +83,7 @@ $plugin=Get-HudModuleVersion 'src\ServerPlugin\PracticeHudPlugin.cs'
 $apiOpt=@("-p:CS2ApiDir=$CS2ApiDir")
 $previousHome=$env:DOTNET_CLI_HOME
 try {
-    $env:DOTNET_CLI_HOME=Join-Path $repo 'outputs\cli'
+    $env:DOTNET_CLI_HOME=Join-Path $build 'cli'
     $sdk9=& $DotNet9 --version
     $sdk10=& $DotNet10 --version
     Write-Host "Desktop SDK $sdk9 / widget & plugin SDK $sdk10 / CounterStrikeSharp API $api"
@@ -111,24 +122,34 @@ try {
     }
     $files=Get-HudFiles $result
     $files.GetEnumerator() | ForEach-Object { "$($_.Value)  $($_.Key)" } | Set-Content -LiteralPath "$result\SHA256SUMS.txt" -Encoding ascii
-    & $DotNet9 run --project "$repo\tests\PackagingChecks" -c Release -p:UseSharedCompilation=false -p:NuGetAudit=false "-p:RestoreSources=$Kit" -- "$result"
+    # Direct all build intermediates into this run's private scratch directory.
+    $tests="$stage\tests"
+    & $DotNet9 build "$repo\tests\PackagingChecks" -c Release -o $tests --artifacts-path "$stage\test-artifacts" -p:UseSharedCompilation=false -p:NuGetAudit=false "-p:RestoreSources=$Kit" -v:q
+    if($LASTEXITCODE){throw 'Packaging checks did not build'}
+    & "$tests\PackagingChecks.exe" "$result"
     if($LASTEXITCODE){throw 'Isolated release checks failed'}
-    [void][IO.Directory]::CreateDirectory($out)
+    & "$repo\tests\PackagingChecks\ReleaseChecks.ps1"
+    New-HudEntries $next
+    Publish-HudRelease $repo $stage $Version
+    Write-Host "发布目录：$live"
+
     if($IncludeDiagnostics){
-        [void][IO.Directory]::CreateDirectory("$repo\outputs\development")
-        [IO.Directory]::Move($dev,"$repo\outputs\development\$Version")
+        $developer=Join-Path $repo '.local\development'
+        [void][IO.Directory]::CreateDirectory($developer)
+        Assert-HudDirectory $developer
+        [IO.File]::Move("$dev\PracticeHud.Diagnostics-$diag.zip","$developer\PracticeHud.Diagnostics.zip",$true)
     }
-    [IO.Directory]::Move($result,$release)
-    Write-Host "Release: $release"
-    # Keep a verified, runnable copy beside the archives. Remove only this build's scratch tree.
-    $expanded=Join-Path $repo "outputs\Setup-$Version"
-    if(!(Test-Path -LiteralPath $expanded)){
-        [IO.Compression.ZipFile]::ExtractToDirectory("$release\CS2PracticeHUD-$Version-win-x64.zip",$expanded)
-        Write-Host "Installer: $expanded\Setup.exe"
+} finally {
+    $env:DOTNET_CLI_HOME=$previousHome
+    # A failed restoration must never discard the previous release.
+    if(Test-Path -LiteralPath "$stage\previous"){
+        Write-Warning "保留上次发布目录，需手动核对：$stage\previous"
+    } elseif(Test-Path -LiteralPath $stage){
+        $scratch=Get-Item -LiteralPath $stage -Force
+        if($scratch.Parent.FullName -eq $build -and $scratch.Name -match '^pack-[0-9a-f]{32}$' -and
+           !($scratch.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+           !(Get-ChildItem -LiteralPath $stage -Recurse -Force -Attributes ReparsePoint)){
+            Remove-Item -LiteralPath $scratch.FullName -Recurse -Force
+        }
     }
-    $scratch=Get-Item -LiteralPath $stage -Force
-    if($scratch.Parent.FullName -eq (Join-Path $repo 'outputs') -and $scratch.Name -match '^pack-[0-9a-f]{32}$' -and
-        !($scratch.Attributes -band [IO.FileAttributes]::ReparsePoint)){
-        Remove-Item -LiteralPath $scratch.FullName -Recurse -Force
-    }
-} finally { $env:DOTNET_CLI_HOME=$previousHome }
+}

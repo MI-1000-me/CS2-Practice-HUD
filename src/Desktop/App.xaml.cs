@@ -39,6 +39,25 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        // Verify the packaged WPF window without starting the tray, pipes or user journal.
+        if (e.Args is ["--verify"])
+        {
+            try
+            {
+                var isolated = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
+                var rules = new Core.ScoringRules(Overrides: new System.Collections.Generic.Dictionary<string, double>());
+                var window = new MainWindow(new Receiver(rules), isolated, true)
+                {
+                    Opacity = 0, ShowActivated = false, ShowInTaskbar = false
+                };
+                window.Show();
+                bool ready = window.IsLoaded && window.IsVisible && window.EnvironmentButton.IsEnabled;
+                window.Close();
+                Shutdown(ready ? 0 : 1);
+            }
+            catch (Exception) { Shutdown(2); }
+            return;
+        }
         bool background = Array.IndexOf(e.Args, "--gamebar-host") >= 0;
         try
         {

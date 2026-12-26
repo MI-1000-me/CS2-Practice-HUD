@@ -1,6 +1,22 @@
 # Windows x64 分层打包
 
-## 使用
+## 打开本机发布版
+
+在资源管理器中进入源码文件夹的上一级，打开 **CS2 Practice HUD 发布版**。双击 `启动应用.exe` 可直接使用桌面端。需要安装、修复或卸载时，打开 `安装管理器.exe`。
+
+```text
+项目所在目录/
+├─ cs2 practice HUD/             源码、文档和测试
+└─ CS2 Practice HUD 发布版/
+   ├─ 启动应用.exe
+   ├─ 安装管理器.exe
+   ├─ 安装包/                    可单独复制的分层包、版本清单和校验文件
+   └─ 组件/                      两个入口使用的程序、插件和目录清单
+```
+
+两个入口通过相对路径查找组件。可以给入口创建快捷方式，请保持入口与 `组件` 同级。实际宿主保留 `PracticeHud.Desktop.exe` 文件名，以便本机采集管道验证进程。
+
+## 使用安装包
 
 在完整解压的 `CS2PracticeHUD-版本-win-x64.zip` 中双击 `Setup.exe`。管理器与桌面端都需要 [Microsoft .NET 9 Desktop Runtime x64](https://dotnet.microsoft.com/download/dotnet/9.0)，不随包分发。当前版本用于本地测试，未签名。
 
@@ -13,8 +29,8 @@
 | 用户安装包 | `CS2PracticeHUD-版本-win-x64.zip` 包含管理器、桌面端与可选插件。默认只安装桌面端。 |
 | 桌面便携包 | `Desktop-版本-win-x64.zip` 内有 WPF、Core、Transport 和 GameEnvironment，独立复盘无需游戏。 |
 | 正式采集插件 | `PracticeHud.ServerPlugin-版本.zip` 仅含插件目录及 DLL、deps.json。版本来自插件 ModuleVersion，使用游戏侧运行时。 |
-| Game Bar 验证包 | `GameBar-版本-unsigned.msix` 含小组件和同版桌面端。包内 WidgetHost 用 `--gamebar-host` 启动桌面宿主。需要 Windows 11、Game Bar、VCLibs 140、.NET 10 x64 和 .NET 9 Desktop x64。尚未签名和注册，不能作为正式安装包直接分发。 |
-| 研发诊断 | 仅显式指定 `-IncludeDiagnostics` 时输出到 `outputs/development/版本`。不进入用户 ZIP、便携包或 MSIX。 |
+| Game Bar 验证包 | `GameBar-版本-unsigned.msix` 含小组件和同版桌面端。包内 WidgetHost 用 `--gamebar-host` 启动桌面宿主。需要 Windows 11、Game Bar、VCLibs 140、.NET 10 x64 和 .NET 9 Desktop x64。本机已[注册和验证](gamebar.md)，未签名，不能作为正式安装包直接分发。 |
+| 研发诊断 | 仅显式指定 `-IncludeDiagnostics` 时输出到 源码下的 `.local/development/PracticeHud.Diagnostics.zip`。不进入用户 ZIP、便携包或 MSIX。 |
 
 ### 文件归属
 
@@ -25,7 +41,7 @@
 
 ## 从源码构建
 
-使用 Windows x64 PowerShell 7.2 或更高版本。此批验证使用 .NET SDK 9.0.306 和 10.0.405、CounterStrikeSharp.API 1.0.381.0。指定 API 目录需包含 `CounterStrikeSharp.API.dll` 和 `Microsoft.Extensions.Logging.Abstractions.dll`。脚本仅引用它们。
+使用 Windows x64 PowerShell 7.2 或更高版本。两个本机入口由 Windows .NET Framework 4.x 的 64 位 C# 编译器生成。此批验证使用 .NET SDK 9.0.306 和 10.0.405、CounterStrikeSharp.API 1.0.381.0。指定 API 目录需包含 `CounterStrikeSharp.API.dll` 和 `Microsoft.Extensions.Logging.Abstractions.dll`。脚本仅引用它们。
 
 准备本地 widget-kit。将下列 NuGet 包按完整包名和版本解压到同名目录下，目录名与 [Widget 项目](../src/GameBarWidget/PracticeHud.Widget.csproj) 一致。
 
@@ -53,10 +69,23 @@ $params = @{
 .\packaging\Build.ps1 @params
 ```
 
-默认生成「年.月.日.序号」版本，可用 `-Version` 指定未占用的四段版本号。构建顺序为发布组件、生成清单、嵌入管理器、生成 ZIP 和 MSIX、运行隔离检查。通过后输出到 `outputs/releases/版本`，同时解压一份到 `outputs/Setup-版本`。MSIX 使用系统打包接口和仓库已有的 [Pack.cs](../legacy/work/widget-kit/Pack.cs)，不运行旧版构建脚本。
+默认使用「年.月.日.序号」版本，同日重复打包时递增。显式指定 `-Version` 时，四段版本号必须高于当前发布版。使用 `-IncludeDiagnostics` 可同时更新本机诊断包。
+
+1. 先从托盘退出发布版宿主并关闭安装管理器。在源码的 `.local/build` 中暂存构建结果，生成清单、ZIP 和 MSIX。MSIX 使用系统打包接口和 [Pack.cs](../legacy/work/widget-kit/Pack.cs)。
+2. 校验各分层包并启动两个隐藏窗口自检。已有发布版必须通过 `组件/目录清单.json` 核对。遇到未知目录、额外文件、文件变化或占用时，停止替换并保留原版。个人导出、截图和日志请放到发布目录外。
+3. 通过检查后切换到同级固定目录，再次校验文件并自检。切换后自检失败会尝试恢复旧版。若恢复受阻，请保留脚本提示的 `previous` 路径以供检查。成功后清理旧版和本次暂存文件。已安装到开始菜单的副本需在管理器中另行更新。
 
 ## 验证范围
 
-`Setup.exe --verify` 只核对相邻的两组组件，返回 0 表示一致，返回 1 表示校验失败。在 PowerShell 中用 `Start-Process -FilePath .\Setup.exe -ArgumentList '--verify' -WindowStyle Hidden -Wait -PassThru` 查看 ExitCode。
+在仓库根目录用 PowerShell 运行以下命令。两个入口用 `--verify` 加载隔离的 WPF 窗口，管理器同时核对桌面端与采集插件。返回 0 表示自检通过。此操作不会安装插件或启动 CS2。
 
-`dotnet run --project tests/PackagingChecks -c Release -- <发布目录>` 可复跑安装包检查。测试从 ZIP 解压并启动实际管理器的只读自检，验证损坏包拒绝、窗口初始状态、临时快捷方式、独立安装、升级、修复、模拟中断回滚和卸载保护。游戏进程拦截采用模拟检查，写入仅使用隔离目录。MSIX 在构建时核对包内文件、清单和宿主路径。没有在真实游戏目录安装，也未验证 Game Bar 注册、启动或受保护服务器。
+```powershell
+. .\packaging\Release.ps1
+$release = (Resolve-Path -LiteralPath '..\CS2 Practice HUD 发布版').Path
+Test-HudInventory $release
+Test-HudEntries $release
+.\tests\PackagingChecks\ReleaseChecks.ps1
+dotnet run --project tests/PackagingChecks -c Release -- "$release\安装包"
+```
+
+`ReleaseChecks.ps1` 在临时目录测试发布替换、旧版恢复与个人文件保护。最后一条命令复跑安装包检查。测试从 ZIP 解压并启动实际管理器的只读自检，验证损坏包拒绝、窗口初始状态、临时快捷方式、独立安装、升级、修复、模拟中断回滚和卸载保护。游戏进程拦截采用模拟检查，写入仅使用隔离目录。MSIX 在构建时核对包内文件、清单和宿主路径。构建脚本不修改游戏目录，也不自动注册 Game Bar 包。另行完成了[本机启动验收](gamebar.md)，未连接受保护服务器。

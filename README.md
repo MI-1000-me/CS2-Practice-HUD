@@ -1,12 +1,16 @@
-# CS2 Practice HUD · 重构工作区
+# CS2 Practice HUD
 
-以 2026 年 12 月 15 日提供的 **v0.6.1 HTML** 为当前视觉基准。版本号仅指设计稿。用浏览器打开 [可编辑入口](src/ui/index.html)，无需启动游戏、联网或安装工具链。
+## 打开应用
 
-[改版前桌面界面图集 · 69 张截图与两场测试记录](docs/ui-gallery/README.md)
+打包完成后，打开与源码文件夹并列的 **CS2 Practice HUD 发布版**。日常使用只需双击 **启动应用.exe**。
 
-## 安装与分层打包
+| 要做什么 | 在发布版中打开 |
+| --- | --- |
+| 启动控制面板、查看练习记录 | `启动应用.exe` |
+| 安装到开始菜单、更新、修复或卸载 | `安装管理器.exe` |
+| 将软件复制到另一台电脑 | `安装包\CS2PracticeHUD-版本-win-x64.zip`，完整解压后运行 `Setup.exe` |
 
-完整解压 Windows x64 用户包后运行 `Setup.exe`。默认安装桌面端，采集插件独立选择。仅复盘时可直接运行便携版。应用需要 .NET 9 Desktop Runtime x64。Game Bar 提供独立的未签名验证包，诊断工具仅供研发。
+保留同级的 `组件` 文件夹。每次成功打包只保留最新版，个人导出文件请另存。桌面端需要 .NET 9 Desktop Runtime x64。采集插件单独安装，Game Bar 提供未签名验证包。
 
 [组件、构建命令与隔离测试](docs/packaging.md) · [打包脚本](packaging/Build.ps1)
 
@@ -23,7 +27,7 @@ dotnet run --project tests/DesktopSmoke -c Release
 
 同一 Windows 用户只运行一个新版宿主。重复双击会还原原面板并保留当前页面及未保存的输入。Game Bar 使用 `--gamebar-host` 启动时保持后台运行。启动或退出交接最多等待 10 秒，超时后不会再打开一份历史文件。升级前请先从托盘退出所有旧版宿主，旧版没有单实例保护。
 
-[开发路线与打包讨论](docs/roadmap.md) · [四把武器精度实测](docs/accuracy-study-2026-12-21.md) · [基础身法设计草案](docs/movement-analysis.md)
+[后续开发清单](docs/roadmap.md) · [四把武器精度实测](docs/accuracy-study-2026-12-21.md) · [基础身法设计草案](docs/movement-analysis.md)
 
 [4.7 稳定性验收](docs/stability-4.7.md) · [更新记录](CHANGELOG.md) · [模块通信与待讨论事项](docs/data-flow.md)
 
@@ -59,7 +63,7 @@ dotnet run --project tests/DesktopSmoke -c Release
 
 ## 游戏内 HUD
 
-宿主已能逐枪评分、读取键位并在内存生成 HUD 显示快照。新版 [Game Bar 小组件](src/GameBarWidget) 已实现显示管道和绘制代码，尚未打包、安装和实机验证。单独启动面板不会显示游戏内 HUD。启动时只读 `%LocalAppData%\CS2PracticeHud\config.json`，无配置时使用默认值。游戏内 HUD 统计在每次确认新地图时重置，死亡复活保留，关闭面板仍继续处理。
+宿主已能逐枪评分、读取键位并在内存生成 HUD 显示快照。新版 [Game Bar 小组件](src/GameBarWidget) 已通过本机注册、自动启动宿主和隐藏帧接收测试，游戏内画面待联调。见[首次使用与复查](docs/gamebar.md)。单独启动面板不会显示游戏内 HUD。启动时只读 `%LocalAppData%\CS2PracticeHud\config.json`，无配置时使用默认值。游戏内 HUD 统计在每次确认新地图时重置，死亡复活保留，关闭面板仍继续处理。
 
 小组件编译需要 .NET 10 SDK 和本地 widget-kit（含 Xbox Game Bar SDK、CsWinRT 投影和 Windows SDK 引用程序集）。使用 `dotnet build src/GameBarWidget -c Release -p:Kit="本机 widget-kit 绝对路径"`。包清单是模板，不能直接部署。旧小组件使用不兼容的 v1 协议，历史安全报警仍待核查。
 
@@ -93,8 +97,9 @@ dotnet run --project tests/TransportChecks -c Release
 
 ## 目录
 
-- [设计原稿](design/CS2-Practice-HUD-v0.6.1.html) 保持原样。SHA-256 为 62941E81EA2AD08FA2BD0E6AC759A69CC0F1F1F6CED02DC942B4C7FF1052A304。
-- [前端入口](src/ui/index.html) 从设计原稿逐字节复制，后续在这里迭代，目前未接入真实数据。
+- [应用源码](src) 包含桌面端、分析、通信、环境管理、游戏采集、诊断与 Game Bar 小组件。
+- [打包工具](packaging) 生成发布版和安装包。[测试](tests) 与[文档](docs) 单独存放。
+- [HTML 原型](src/ui/index.html) 保留 v0.6.1 视觉参考，可离线打开。[旧版界面图集](docs/ui-gallery/README.md) 收录 69 张截图和两场测试记录。
 - [旧版实现](legacy/README.md) 保存旧版源码、测试和打包脚本。旧版安装说明仅供查阅。
 - 本机迁移时若发现旧版游戏文件，会在 .local/backup 保存校验过的备份，不纳入版本控制。
 

@@ -27,6 +27,7 @@ class Test
         try
         {
             InstanceChecks.Race(id);
+            InstanceChecks.Widget(id).GetAwaiter().GetResult();
             return RunPanel(id);
         }
         finally

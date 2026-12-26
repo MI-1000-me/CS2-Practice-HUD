@@ -291,6 +291,7 @@ Assert(host.State is {Map:null, Alive:false, Latest:null, Feedback:null},"shutdo
 
 if (OperatingSystem.IsWindows())
 {
+    await WidgetConnectionChecks.Run(Assert, rendered);
     var widgetName = "HudWidgetTest." + Guid.NewGuid().ToString("N");
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
     var center = new HudCenter(style);

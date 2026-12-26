@@ -24,7 +24,16 @@ public partial class SetupWindow : Window
             {
                 Installer.VerifySource(Path.Combine(AppContext.BaseDirectory,"Desktop"),release.Desktop);
                 Installer.VerifySource(Path.Combine(AppContext.BaseDirectory,"Training","PracticeHud.ServerPlugin"),release.Training);
-                return 0;
+                var checkApp=new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
+                var window=new SetupWindow(release,Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")))
+                {
+                    Opacity=0, ShowActivated=false, ShowInTaskbar=false
+                };
+                window.Show();
+                bool ready=window.IsLoaded && window.IsVisible && window.Install.IsEnabled;
+                window.Close();
+                checkApp.Shutdown();
+                return ready ? 0 : 1;
             }
             var app=new Application();
             return app.Run(new SetupWindow(release,

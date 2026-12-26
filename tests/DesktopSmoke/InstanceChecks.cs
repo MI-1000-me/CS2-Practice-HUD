@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Pipes;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -49,6 +50,20 @@ internal static class InstanceChecks
 
         var app = new App(Folder(id), name);
         app.InitializeComponent();
+        if (mode == "widget-host")
+        {
+            using var release = EventWaitHandle.OpenExisting(name + ".release");
+            app.Dispatcher.InvokeAsync(async () =>
+            {
+                if (app.MainWindow == null || app.MainWindow.IsVisible) { app.Shutdown(8); return; }
+                bool done = await Task.Run(() => release.WaitOne(20000));
+                if (!done || app.MainWindow.IsVisible) { app.Shutdown(7); return; }
+                var tray = (System.Windows.Forms.NotifyIcon)typeof(App).GetField("tray",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(app)!;
+                tray.ContextMenuStrip.Items[1].PerformClick();
+            }, DispatcherPriority.ApplicationIdle);
+            return app.Run();
+        }
         // Secondary instances shut down before this callback runs.
         app.Dispatcher.InvokeAsync(() =>
         {
@@ -76,6 +91,49 @@ internal static class InstanceChecks
         var process = Launch(id,"handover");
         Verify(waiting.WaitOne(10000) && !process.WaitForExit(200), "Successor waits while host is closing");
         return process;
+    }
+
+    internal static async Task Widget(Guid id)
+    {
+        string name = Scope(id);
+        using var release = new EventWaitHandle(false, EventResetMode.ManualReset, name+".release");
+        using var host = Launch(id,"widget-host",true);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var ct = timeout.Token;
+        NamedPipeClientStream Connect() => new(".", name+".Widget", PipeDirection.In, PipeOptions.Asynchronous);
+        async Task Hidden(NamedPipeClientStream client)
+        {
+            var frame = new byte[8];
+            await client.ReadExactlyAsync(frame, ct);
+            Verify(BitConverter.ToInt32(frame)==4 && System.Text.Encoding.UTF8.GetString(frame,4,4)=="null",
+                "WPF sends a hide heartbeat without a game");
+        }
+        try
+        {
+            using (var first = Connect())
+            {
+                await first.ConnectAsync(ct);
+                await Hidden(first);
+                await Repeat(id,true);
+                await Hidden(first);
+            }
+            await Task.Delay(800, ct);
+            Verify(!host.HasExited,"Widget close keeps the original host");
+            using var second = Connect();
+            await second.ConnectAsync(ct);
+            await Hidden(second);
+            release.Set();
+            await host.WaitForExitAsync(ct);
+            Verify(host.ExitCode == 0, "Background host stayed hidden and exited via tray");
+            var buffer = new byte[64];
+            while (await second.ReadAsync(buffer.AsMemory(),ct) != 0) { }
+            Verify(!second.IsConnected, "Tray exit closes the active widget connection");
+        }
+        finally
+        {
+            release.Set();
+            if (!host.HasExited) await host.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(6));
+        }
     }
 
     internal static void Race(Guid id)

@@ -13,6 +13,7 @@ sealed class App : Application
 {
     private XboxGameBarWidget widget;
     private HudView view;
+    private Window activeWindow;
 
     // UWP starts on an MTA thread. Application.Start creates the window's UI thread.
     [MTAThread]
@@ -60,6 +61,13 @@ sealed class App : Application
         var launch = args as XboxGameBarWidgetActivatedEventArgs ?? args.As<XboxGameBarWidgetActivatedEventArgs>();
         if (!launch.IsLaunchActivation) return;
         var window = Window.Current;
+        // A second launch in the same window must not leave a competing pipe reader.
+        if (activeWindow == window && view != null)
+        {
+            window.Activate();
+            return;
+        }
+        activeWindow=window;
         var frame = new Frame { Background=new SolidColorBrush(Colors.Transparent) };
         window.Content = frame;
         widget = new XboxGameBarWidget(launch,window.CoreWindow,frame);
@@ -69,7 +77,7 @@ sealed class App : Application
         var currentView = view;
         window.Closed += (_,_) => {
             currentView.Dispose();
-            if (view == currentView) { view=null; widget=null; }
+            if (view == currentView) { view=null; widget=null; activeWindow=null; }
         };
         window.Activate();
         TraceStage("widget ready");
